@@ -31,7 +31,8 @@ class StandIn:
                 outer.seen.append(body)
                 outer.gate.wait(10)
                 self.send_response(400 if outer.fail else 200)
-                self.send_header("Content-Type", "application/json" if outer.fail else "text/event-stream")
+                stream = body.get("stream") and not outer.fail
+                self.send_header("Content-Type", "text/event-stream" if stream else "application/json")
                 self.end_headers()
                 if outer.fail:
                     self.wfile.write(b'{"error": {"message": "quota used up"}}')
@@ -51,6 +52,13 @@ class StandIn:
                     deltas = [{"tool_calls": [{"index": 0, "id": f"c{len(outer.seen)}", "type": "function", "function": {
                         "name": "level_annuity", "arguments": json.dumps(dict(
                             payment=1000, number_of_payments=10, rate=0.05, deferred_years=5))}}]}]
+                if not stream:
+                    message = {"role": "assistant", "content": "".join(d.get("content", "") for d in deltas) or None}
+                    if "tool_calls" in deltas[0]:
+                        message["tool_calls"] = deltas[0]["tool_calls"]
+                    self.wfile.write(json.dumps({"id": "x", "object": "chat.completion", "created": 0, "model": "m", "choices": [
+                        {"index": 0, "message": message, "finish_reason": "stop"}]}).encode())
+                    return
                 for delta in deltas + [{}]:
                     end = None if delta else ("stop" if "content" in deltas[0] else "tool_calls")
                     chunk = {"id": "x", "object": "chat.completion.chunk", "created": 0, "model": "m",
@@ -173,3 +181,11 @@ def test_chat_from_before_the_team_still_opens_and_is_remembered(tmp_path, stand
     assert page.get(f"/api/chats/{chat}").json()["turns"][0]["reply"] == "an old reply"
     ask(page, chat, "new")
     assert any("an old question" in json.dumps(request) for request in stand_in.seen)
+
+
+def test_the_page_can_draw_formulas_without_the_internet(tmp_path, stand_in):
+    page = client(tmp_path / "c.db", stand_in)
+    html, css = page.get("/").text, page.get("/static/katex/katex.min.css").text
+    assert not re.findall(r'(?:src|href)="https?:', html)
+    for file in re.findall(r"url\(([^)]*)\)", css) + ["katex.min.js"]:
+        assert page.get("/static/katex/" + file).status_code == 200, file

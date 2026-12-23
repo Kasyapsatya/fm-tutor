@@ -29,7 +29,14 @@ from team import EXAM, SECTIONS, make_team
 from tutor import Log
 
 HERE = Path(__file__).parent
-CHAT_RULES = ["Write formulas in plain text, such as 1000*a(10) at 5%. Do not use LaTeX."]
+CHAT_RULES = [  # the page draws LaTeX
+    "Write every formula, symbol and calculation in LaTeX: $...$ inside a sentence, and $$...$$ on its own line for each "
+    "main step. Never put a formula in backticks.",
+    r"Use SOA notation: $a_{\angl{n} i}$, $\ddot{a}_{\angl{n} i}$, $s_{\angl{n} i}$, $(Ia)_{\angl{n} i}$, $i^{(m)}$, "
+    r"$d^{(m)}$, $\delta_t$, $v^n$. Write a percent sign inside a formula as \%.",
+    "Write amounts of money without a currency sign, such as 1,000, because $ marks a formula.",
+    "This is for the reply only. Tool inputs stay in plain text, such as a(10,0.05).",
+]
 SAMPLES = [
     {"label": "Time value of money", "text":
         "A fund earns a force of interest of 0.02t for the first 5 years and 6% effective after that. "

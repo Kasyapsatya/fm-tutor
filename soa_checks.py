@@ -7,6 +7,7 @@ Each entry holds a sample question's number, the letter in the SOA's published s
 the tool calls that answer it. The questions themselves are the SOA's: read them on soa.org.
 A person wrote these tool calls. So this shows that the tools are enough, not that a model will choose them.
 """
+import math
 import sys
 
 from maths_tools import evaluate, scan, solve_equations
@@ -582,6 +583,408 @@ case(264, "C", (439, 442, 452, 457, 461), lambda: (lambda X: use(
         solve("X*a(10,0.1) + 1000*1.1**(-10) = 450", "X", 0, 500)))
 case(267, "A", (253554, 277772, 310414, 330347), lambda: solve(
     "L*a(180,0.005)/a(360,0.005) = 2000*a(120,0.005)", "L", 1000, 1e6))
+
+# ── 268 to 331 ───────────────────────────────────────────────────────────────
+case(269, "E", (.06, .08, .09, .11, .12), lambda: 2 * solve2(
+    ["4*a(6,j) + X*(1+j)**(-6) = 90.17", "4*a(6,j) + 1.6*X*(1+j)**(-6) = 132.47"], ["j", "X"], [.001, 1], [.5, 500])["j"])
+case(270, "B", (3769, 4535, 4762, 5000, 9297), lambda: use(
+    immunize, liabilities=[pay(1, ev("9297/a(2,0.05)"), 2)], rate=.05, time_1=1, time_2=2)["asset_2"]["price"])
+case(271, "B", (.0415, .042, .0425, .043, .0435), lambda: use(
+    bond, coupon_rate=.03, years=5, coupons_per_year=1, find_item="yield_rate", price=use(
+        bond, coupon_rate=.05, years=5, yield_rate=.04, yield_type="effective")["price"] - 100)["yield_rate"])
+case(272, "E", (7920, 8078, 9056, 9154, 9237), lambda: use(
+    level_loan, loan=ev("100000*1.02**20 - 2500*s(20,0.02)"), payment=5000, rate=.08, **QUARTERLY,
+    payments_per_year=4)["balloon_payment"])
+case(273, "B", (34, 38, 41, 45, 50), lambda: 500 * use(
+    bond, years=10, yield_rate=.08, redemption=1100, find_item="coupon_rate", price=use(
+        bond, coupon_rate=.09, years=10, yield_rate=.08, redemption=900)["price"])["coupon_rate"])
+case(274, "C", (4245, 4398, 4481, 4717, 4953), lambda: solve2(
+    ["F*(0.05*a(2,0.08) + 1.08**(-2)) = 9465", "1.05*F = 2*L", "1.06*A + 0.05*F = L"], ["F", "L", "A"], [1, 1, 1], [1e5] * 3)["A"])
+case(275, "C", (40000, 55699, 69624, 73333, 97500), lambda: ev(
+    "20000*(1+i)**2 + 50000/(1+i)", i=solve("2*20000*(1+i)**2 = 50000/(1+i)", "i", .001, 1)))
+case(276, "D", (208, 213, 218, 223, 228), lambda: use(
+    equation_of_value, rate=.06, cash_flows=[pay(1, 20, 10), pay(11, 19, 19, step=-1), pay(30, 1, 0)])["value"])
+case(277, "C", (45, 57, 62, 67, 88), lambda: use(
+    geometric_annuity, growth=.03, number_of_payments=15, rate=.08, present_value=2000 * 1.08 ** -15)["first_payment"])
+case(278, "E", (1.94, 2.01, 2.03, 2.07, 2.14), lambda: solve(
+    "1.0331*a(10,0.075) = P*a(10,0.075)/s(2,0.075)", "P", .1, 10))
+case(279, "D", (668, 900, 1008, 1195, 1213), lambda: use(single_payment, present=900, years=2.5, rate=.12)["future"])
+case(280, "C", (67600, 70300, 75700, 78200, 80700), lambda: ev("10*5000 + 400*Ia(10,0.05)*1.05**10"))
+case(281, "B", (1054, 1056, 1059, 1062, 1065), lambda: use(
+    bond, coupon_rate=.076, years=10, yield_rate=.06, coupon_number=12)["at_coupon"]["book_value_after"])
+case(282, "D", (.543, .567, .592, .618, .645), lambda: solve(
+    "(1 - (1+i)**(-2)) + (1 - (1+i)**(-1)) = (1+i)**2*((1+i)**(-4) + (1+i)**(-3))", "i", .01, 2))
+case(283, "C", (0, .01, .02, .03, .04), lambda: solve(
+    f"100*(1+y)**2 + 100*(1+y) = {ev('600*1.1**2 + 100*1.1 - 600')}", "y", .001, 1) - ev("sqrt(600/500) - 1"))
+case(284, "B", (.0574, .0594, .0614, .0634, .0654), lambda: solve("1.08**2.25 = (1+j)**3", "j", 0, 1))
+case(285, "C", (-1000, 0, 35, 370, 510), lambda: ev("1000*sdue(20,0.0925) - 500*adue(360,0.10/12)"))
+case(286, "B", (15.41, 15.61, 15.91, 16.21, 16.41), lambda: use(
+    level_annuity, present_value=300, payments_per_year=.25, timing="due", perpetuity=True, rate=use(
+        level_annuity, payment=1, payments_per_year=4, present_value=300, timing="due", perpetuity=True)["rate"])["payment"])
+case(287, "A", (6889, 7289, 7344, 7407, 7862), lambda: use(
+    varying_loan, rate=.09, **MONTHLY, payments_per_year=12, payment_numbers=[40],
+    blocks=[dict(count=60, amount=1000, growth=-.02)])["schedule"][0]["balance_after"])
+case(288, "C", (264.13, 435.38, 461.51, 556.46, 698.90), lambda: use(
+    refinance_loan, loan=ev("400*a(15,0.06)"), rate=.06, payments_made=5, number_of_payments=15, extra_payment=1000,
+    new_number_of_payments=5)["new_payment"])
+case(289, "C", (.0526, .0551, .0576, .0601, .0626), lambda: solve(
+    "20*1500/a(20,0.05) = 1500 + i*total(1500 - 75*k, k, 0, 19)", "i", .001, .5))
+case(290, "C", (.04, .055, .063, .08, .097), lambda: use(
+    bond, face=1e6, coupon_rate=.08, years=7.5, price=1.1e6, find_item="yield_rate")["yield_rate"])
+case(291, "B", (.128, .13, .132, .134, .136), lambda: use(
+    equation_of_value, cash_flows=[pay(0, -150), pay(1, 100), pay(2, 80)], **QUARTERLY)["rate"])
+case(292, "B", (1067, 1104, 1132, 1141, 1154), lambda: use(
+    callable_bond, face=1000, coupon_rate=.08, yield_rate=.07, yield_type="effective",
+    call_periods=[dict(first_coupon=30, last_coupon=60, redemption=1000)])["price"])
+case(294, "E", (.01, .04, .045, .05, .06), lambda: use(
+    single_payment, present=1.04 ** 2, future=1.05 ** 4, years=2)["rate"])
+case(296, "B", (115, 117, 119, 121, 123), lambda: use(
+    level_loan, loan=50000, payment=800, payments_per_year=12, **MONTHLY,
+    rate=12 * solve("50000*(1+j) - 800 = 49800", "j", 0, 1))["total_number_with_drop"])
+case(297, "C", (5, 7, 9, 11, 13), lambda: solve("0.75 = 21/37*(1 - 0.75**(27/n)) + 0.75**(27/n)", "n", 1, 26))
+case(298, "A", (21.13, 23.51, 25.95, 28.87, 31.23), lambda: use(equation_of_value, rate=.12, cash_flows=[
+    pay(1, 1, 6, growth=.04), pay(7, 1.04 ** 5 * 1.08, 0, growth=.08)])["value"])
+case(299, "B", (400, 667, 858, 1000), lambda: use(
+    immunize, liabilities=[pay(3, 2662)], rate=use(single_payment, present=2000, future=2662, years=3)["rate"],
+    time_1=1, time_2=4)["asset_1"]["price"])
+case(300, "C", (36, 37, 38, 39, 40), lambda: 20 + use(
+    level_loan, loan=ev("5000000*1.02**20 - 183000*s(20,0.02)"), payment=200000, rate=.08, **QUARTERLY,
+    payments_per_year=4)["total_number_with_drop"])
+case(301, "A", (108.92, 111.83, 114.41, 115.59, 116.74), lambda: use(
+    callable_bond, face=100, coupon_rate=.08, yield_rate=.06, yield_type="effective",
+    call_periods=[dict(first_coupon=n, last_coupon=n, redemption=100) for n in (10, 14, 18, 20)])["price"])
+case(302, "D", (696, 717, 739, 1296, 1335), lambda: ev("100*ga(20,0.03,-0.1)*1.03**20"))
+case(303, "D", (145, 173, 181, 192, 201), lambda: use(
+    changing_rates, cash_flows=[pay(0, 300), pay(4, x=1), pay(10, -300), pay(10, x=-5)],
+    rates=[dict(until=99, force="t/50")], value_at=10)["X"])
+case(304, "A", (150000, 175000, 200000, 225000, 250000), lambda: use(
+    immunize, liabilities=[pay(4, 500000)], rate=1 / .95 - 1, time_1=2, time_2=5)["asset_1"]["maturity_amount"])
+case(305, "D", (28, 29, 30, 31, 32), lambda: use(
+    level_loan, loan=ev("50000*1.06**1.25"), payment=2125, rate=.06, payments_per_year=4)["number_of_full_payments"])
+case(306, "A", (5910, 8871, 11029, 14746, 17462), lambda: ev(
+    "A*1.04**(-5) + B*1.04**(-14) - 1750000*1.04**(-12)", A=242180,
+    B=ev("(1750000*1.07**(-12) - 242180*1.07**(-5))*1.07**14")))
+case(307, "A", (9479, 9779, 10079, 10379, 10679), lambda: use(
+    immunize, liabilities=[pay(2, 20000)], rate=.055, time_1=1, time_2=3)["asset_1"]["maturity_amount"])
+case(308, "D", (2182, 2202, 2222, 2242, 2283), lambda: use(exact_matching, liabilities=[pay(1, 1000, 3)], bonds=[
+    dict(name=n, years=t, coupon_rate=c, coupons_per_year=1, yield_rate=y)
+    for n, t, c, y in (("I", 1, .01, .14), ("II", 2, .02, .15), ("III", 3, 0, .18))])["total_cost"])
+case(309, "B", (1.53, 1.67, 2.37, 3.42, 3.74), lambda: use(
+    geometric_annuity, growth=.005, rate=.06, payments_per_year=2, perpetuity=True,
+    present_value=ev("10*a(9,0.06)"))["first_payment"])
+case(310, "B", (2950, 2963, 3321, 3344, 3359), lambda: use(equation_of_value, rate=.125, target=9450, cash_flows=[
+    pay(0, 100, 0, 1 / 3), pay(1, 0, 0, 1 / 3, x=1), pay(2, 100, 0, 1 / 3)])["X"])
+case(312, "A", (211.07, 211.87, 216.05, 216.79, 220.24), lambda: use(
+    changing_rates, cash_flows=[pay(0, 100, 2)], rates=[dict(until=3, force="0.03 + 0.005*t")], value_at=2)["value"])
+case(313, "E", (7508, 7855, 7925, 7971, 8033), lambda: use(equation_of_value, rate=.07, cash_flows=[
+    pay(0, 350, 30, growth=.03), pay(30, 350 * 1.03 ** 29, 0)])["value"])
+case(315, "A", (12240, 12630, 13130, 13540, 14450), lambda: ev("10000/(0.03/i*0.5 + 0.5)", i=solve(
+    "10835.58*(0.04/i*0.5 + 0.5) = 10000", "i", .001, 1)))
+case(316, "C", (34, 86, 163, 283, 409), lambda: use(equation_of_value, rate=.052, target=50000, cash_flows=[
+    pay(1, 0, 0, x=1), pay(11, 200, 0, step=200)])["X"])
+case(317, "B", (.1006, .1078, .109, .1131, .1184), lambda: solve(
+    "1000*(2*r + 0.005)*a(30,0.07) + 2000*1.07**(-30) = 3000", "r", 0, 1))
+case(318, "C", (673, 799, 1193, 1344, 1540), lambda: solve("(0.0375*C - 35)*1.0375**(-9) = 7", "C", 100, 5000))
+BOND_319 = "350*a({n},0.025) + 1.1*P*1.025**(-{n})"
+case(319, "C", (12, 17, 24, 36, 48), lambda: (lambda P: solve(
+    f"{BOND_319.format(n='(2*n)').replace('P', str(P))} = {P - 158.33}", "n", 1, 60))(
+        solve(f"P = {BOND_319.format(n=40)}", "P", 1000, 50000)))
+case(321, "C", (1658, 1667, 1670, 1674, 1677), lambda: use(
+    changing_rates, cash_flows=[pay(0, 1000)], value_at=10, rates=[
+        dict(until=3, rate=.04, **QUARTERLY), dict(until=6, rate=.05, rate_type="force"),
+        dict(until=99, rate=.06, rate_type="nominal_discount", m=2)])["value"])
+case(322, "C", (1050, 1120, 1200, 1260, 1340), lambda: ev("75.6/(1.2*i)", i=solve(
+    "7*s(45,i) = 75.6/(1.2*i)", "i", .001, .5)))
+case(323, "C", (6685, 6937, 7353, 7794, 8088), lambda: use(
+    varying_loan, rate=.1, payment_numbers=[8], blocks=[dict(count=10, growth=.06, amount=use(
+        geometric_annuity, growth=.06, number_of_payments=10, present_value=20000, rate=.1)["first_payment"])]
+)["schedule"][0]["balance_after"])
+case(324, "D", (.062, .066, .074, .083, .095), lambda: use(
+    changing_rates, cash_flows=[pay(4, 1)], rates=[dict(until=99, force="1/(8+t)")], value_at=5)["value"] - 1)
+case(325, "D", (.022, .038, .068, .076, .136), lambda: use(
+    bond, face=100, coupon_rate=.06, years=1, price=98.5, find_item="yield_rate")["yield_rate"])
+case(326, "D", (2315, 2470, 2625, 2780, 3085), lambda: use(
+    bond, coupon_rate=.08, years=20, yield_rate=.04, coupons_per_year=1,
+    face=solve("F*(0.08 - 0.04)*1.04**(-13) = 43.24", "F", 100, 1e5))["price"])
+case(327, "A", (7, 8, 9, 10), lambda: use(
+    level_annuity, payment=1, present_value=5.5554, rate=.0614)["number_of_payments"])
+case(328, "C", (259, 269, 279, 289, 299), lambda: use(equation_of_value, rate=.12, **MONTHLY, cash_flows=[
+    pay(0, 14000), pay(3, -8000), pay(1 / 12, 0, 36, 12, x=-1)])["X"])
+case(329, "B", (292, 527, 975, 1435, 1774), lambda: use(
+    varying_loan, rate=.09, payment_numbers=[2], blocks=[dict(count=10, growth=.1, amount=use(
+        geometric_annuity, growth=.1, number_of_payments=10, present_value=20000, rate=.09)["first_payment"])]
+)["schedule"][0]["principal"])
+case(330, "E", (5.5, 8.2, 13, 25.7, 54.4), lambda: solve("3*(1+3) - 3*(1+2) = X*(1.05**3 - 1.05**2)", "X", 1, 500))
+case(331, "D", (.0625, .0725, .0826, .0954, .11), lambda: use(
+    single_payment, present=1.0575 ** 3, future=1.0725 ** 5, years=2)["rate"])
+
+# ── 332 to 401 ───────────────────────────────────────────────────────────────
+case(332, "C", (2113, 2592, 5958, 9595, 11574), lambda: use(
+    equation_of_value, rate=.08, value_at=10, target=150000, cash_flows=[pay(0, 14000, 5), pay(3, 0, 2, x=1)])["X"])
+case(334, "B", (.015, .023, .077, .12, .197), lambda: use(
+    single_payment, present=9550, future=ev("756.97*adue(20,0.04)"), years=5)["rate"])
+HALF_YIELD = "F*(0.5*(1 - w) + w) = 1000*w"  # coupon rate is half the yield, w = v^n
+case(335, "B", (666.67, 750, 774.6, 800, 826.4), lambda: solve(HALF_YIELD.replace("w", "0.6"), "F", 1, 5000))
+case(336, "B", (51625, 53434, 55260, 58437, 58938), lambda: ev("30*1000 + 40*Ia(29,0.03)*1.03**29"))
+case(337, "C", (611, 630, 649, 667, 685), lambda: use(level_loan, loan=5020, payment=360, rate=.0625)["balloon_payment"])
+case(338, "A", (30.8, 31.32, 31.5, 31.68, 32.2), lambda: use(duration_and_convexity, rate=.075, cash_flows=[
+    pay(28, 30000 * 1.075 ** 28), pay(35, 20000 * 1.075 ** 35)])["macaulay_duration"])
+case(339, "B", (13, 14, 15, 16, 17), lambda: use(
+    immunize, liabilities=[pay(12, 1750000)], rate=.07, time_1=5, amount_1=242180)["asset_2"]["time"])
+case(340, "B", (110, 114, 122, 128, 132), lambda: solve(
+    "R*ga(30,0.031,0.01) + 1000*1.031**(-30) = 2895.28", "R", 1, 1000))
+case(341, "C", (41096, 52177, 58829, 60000, 67200), lambda: use(
+    geometric_annuity, first_payment=3000, growth=.07, rate=.12, rate_type="force", timing="due", perpetuity=True
+)["present_value"])
+case(343, "D", (.026, .03, .0318, .0375, .043), lambda: solve("10000*i + 2000*1.03**(-2) = 2260.19", "i", 0, 1))
+case(344, "A", (1221, 1245, 1290, 1318, 1375), lambda: solve2(
+    ["1.01*A + 0.05*B + 0.07*C = 5766", "0.05*B + 0.07*C = X", "1.05*B + 0.07*C = 15421", "1.07*C = 7811"],
+    ["A", "B", "C", "X"], [1] * 4, [1e5] * 4)["X"])
+case(345, "E", (2, 3, 4, 5, 6), lambda: use(
+    bond, face=980, coupon_rate=.1, redemption=1000, price=915.7, yield_rate=.118, find_item="years")["years"])
+case(346, "B", (3393, 3404, 3418, 3447, 3463), lambda: use(
+    exact_matching, liabilities=[pay(.5, 2000), pay(1, 1500)], bonds=[
+        dict(name="zero", years=.5, coupon_rate=0, coupons_per_year=2, yield_rate=.035, yield_type="nominal", yield_m=2),
+        dict(name="par", years=1, coupon_rate=.06, coupons_per_year=2, yield_rate=.042, yield_type="nominal", yield_m=2),
+    ])["total_cost"])
+case(347, "A", (216, 218, 256, 260, 307), lambda: ev(
+    "1500*exp(-0.05) - X*exp(0.1*2/12)", X=solve("1500*exp(-0.1*4/12) - X = 260", "X", 1, 2000)))
+case(348, "A", (1758, 1828, 1901, 2078, 2262), lambda: use(
+    geometric_annuity, growth=.04, number_of_payments=30, rate=.04, timing="due", present_value=use(
+        geometric_annuity, first_payment=2500, growth=.05, number_of_payments=20, rate=.04)["present_value"])["first_payment"])
+case(350, "D", (.445, .456, .5, .544, .555), lambda: solve(
+    f"w*{use(duration_and_convexity, rate=.04, cash_flows=[pay(1, 60, 3), pay(3, 1000)])['macaulay_duration']}"
+    " + (1-w)*1 = 2", "w", 0, 1))
+case(351, "A", (5159, 5541, 5655, 5971, 6210), lambda: use(equation_of_value, rate=.06, cash_flows=[
+    pay(0, -ev("1000*a(16,0.07)")), pay(1, 1000, 8), pay(8, x=1)])["X"])
+case(352, "A", (780, 805, 830, 855, 880), lambda: solve(HALF_YIELD.replace("w", "0.64"), "F", 1, 5000))
+case(353, "E", (4.59, 4.62, 5, 5.41, 5.45), lambda: ev("4750/950*1.09"))
+case(354, "B", (7.23, 7.43, 7.6, 8.33, 8.38), lambda: use(duration_and_convexity, rate=.06, cash_flows=[
+    pay(1, 60, 10), pay(10, 2000), pay(5, 1000)])["macaulay_duration"])
+case(355, "A", (45074, 47877, 51923, 55000, 66795), lambda: use(equation_of_value, rate=.04, cash_flows=[
+    pay(0, 1e6), pay(5, 1e6), pay(0, 0, 0, step=-1000), pay(0, 0, 0, x=-1)])["X"])
+case(356, "C", (1124, 1129, 1134, 1138, 1143), lambda: use(
+    single_payment, years=2, rate=.08, rate_type="nominal_discount", m=4, future=use(
+        changing_rates, cash_flows=[pay(2, 1000)], rates=[dict(until=6, force="0.5/(5+0.5*t)")], value_at=6)["value"]
+)["present"])
+case(357, "D", (7931, 7981, 8033, 8085, 8137), lambda: use(equation_of_value, rate=.08, cash_flows=[
+    pay(0, 1000, 24, 4), pay(1, 0, 3, .5, x=-1)])["X"])
+case(358, "E", (.243, .268, .279, .365, .446), lambda: use(
+    single_payment, present=98, future=100, years=20 / 365)["rate"])
+case(359, "C", (2, 17, 20, 33, 39), lambda: solve("X*(1+j)/j**2 = 655.56".replace("j", "(1.06**3-1)"), "X", .1, 500))
+case(360, "D", (191881, 197637, 200009, 207231, 209546), lambda: use(
+    geometric_annuity, growth=.05, rate=.08, perpetuity=True, first_payment=use(
+        level_annuity, payment=500, number_of_payments=12, payments_per_year=12, rate=.08)["accumulated_value_at_end_of_term"]
+)["present_value"])
+case(361, "D", (402, 483, 510, 544, 581), lambda: use(
+    level_annuity, number_of_payments=60, payments_per_year=12, rate=.12, **MONTHLY, accumulated_value=use(
+        level_annuity, payment=5000, rate=.12, **MONTHLY, timing="due", perpetuity=True)["present_value"])["payment"])
+case(362, "B", (.09, .095, .1, .105, .11), lambda: use(
+    single_payment, present=55400, future=ev("100000 + 600*Ia(10,0.04)*1.04**10"), years=10)["rate"])
+case(363, "E", (5058, 5227, 5436, 5641, 5791), lambda: ev("5*1000 + 50*Ia(5,0.04)*1.04**5"))
+case(365, "C", (.109, .13, .146, .154, .171), lambda: ev("1 - A**(-1/5)", A=use(
+    changing_rates, cash_flows=[pay(0, 1)], rates=[dict(until=2, rate=.05), dict(until=99, force="1/(1+t)")],
+    value_at=5)["value"]))
+case(366, "A", (99, 102, 105, 180, 204), lambda: use(
+    level_annuity, rate=.12, payments_per_year=2, perpetuity=True, present_value=use(
+        equation_of_value, rate=.13, value_at=10, cash_flows=[pay(0, 100, 2), pay(2, 150, 3)])["value"])["payment"])
+case(367, "B", (9642, 9704, 9981, 10317, 10383), lambda: use(
+    level_annuity, number_of_payments=30, rate=.07, timing="due", present_value=use(
+        level_annuity, payment=225, number_of_payments=240, payments_per_year=12, rate=.08, timing="due"
+    )["accumulated_value_at_end_of_term"])["payment"])
+case(368, "C", (582, 951, 1088, 1270, 1769), lambda: ev("16*P - P*a(16,0.015)", P=use(
+    level_loan, loan=10000, number_of_payments=20, rate=.06, **QUARTERLY, payments_per_year=4)["payment"]))
+case(369, "A", (375, 378, 381, 384, 387), lambda: use(
+    level_loan, number_of_payments=240, rate=.0576, payments_per_year=12, payment_number=1, loan=use(
+        level_loan, loan=100000, number_of_payments=180, rate=.0912, payments_per_year=12, payments_already_made=59
+    )["outstanding_balance"])["split"]["interest"])
+case(370, "A", (.0597, .06, .0604, .0609, .0614), lambda: use(
+    level_annuity, payment=291.23, number_of_payments=20, payments_per_year=4, present_value=5000, **MONTHLY)["rate"])
+case(372, "E", (2.9, 3.2, 3.7, 4.1, 4.3), lambda: use(
+    duration_and_convexity, rate=.05, cash_flows=[pay(1, 100, 5), pay(5, 1000)])["macaulay_duration"])
+case(373, "C", (10, 11, 12, 13, 14), lambda: use(
+    level_loan, loan=ev("1000*a(24,0.0075)"), payment=2000, rate=.09, **MONTHLY, payments_per_year=12
+)["total_number_with_drop"])
+case(374, "E", (132, 135, 138, 140, 141), lambda: use(
+    level_loan, loan=33000, payment=ev("30000/a(120,0.0075)"), rate=.09, **MONTHLY, payments_per_year=12
+)["total_number_with_drop"])
+case(375, "B", (4.76, 4.8, 5.208, 5.24, 6.912), lambda: ev("5/(6/5.76)"))
+case(376, "D", (4.05, 4.37, 4.51, 4.87, 4.96), lambda: use(
+    duration_and_convexity, cash_flows=[pay(1, 1, 10)], rate=10 / 9.26 - 1)["macaulay_duration"])
+case(377, "E", (200, 250, 300, 350, 400), lambda: solve("a(n,0.01) = 2.01*a(200,0.0201)", "n", 1, 1000))
+case(378, "C", (2268, 2276, 2285, 2293, 2300), lambda: use(
+    callable_bond, face=2000, yield_rate=.07, coupons_per_year=1, coupon_rate=use(
+        bond, face=2000, years=20, price=2300, yield_rate=.07, coupons_per_year=1, find_item="coupon_rate")["coupon_rate"],
+    call_periods=[dict(first_coupon=18, last_coupon=20, redemption=2000)])["price"])
+case(380, "E", (1.61, 4.53, 8.83, 12.48, 13.04), lambda: use(
+    level_loan, loan=3400, payment=240, rate=.045)["drop_payment"])
+case(381, "C", (.07881, .07937, .07985, .08028, .08065), lambda: use(
+    callable_bond, face=1111, coupon_rate=.1, price=1321, coupons_per_year=1,
+    call_periods=[dict(first_coupon=18, last_coupon=20, redemption=1111)])["yield_rate"])
+case(383, "B", (3.26, 3.31, 3.52, 3.65, 4.14), lambda: ev("3.7/(1+i)", i=solve(
+    "5*100000*(1+i)**(-5) = 3.7*(20000 + 100000*(1+i)**(-5))", "i", .001, 1)))
+case(384, "A", (5150, 5165, 5190, 5235, 5275), lambda: solve("(87.5 - 0.014*C)*1.014**(-58) = 6.88", "C", 100, 50000))
+case(385, "E", (20, 24, 31, 40, 47), lambda: solve("X*a(12,0.02) = 500", "X", 1, 500))
+case(386, "C", (136551, 137370, 138440, 189523, 198217), lambda: use(
+    geometric_annuity, first_payment=750, growth=.01, number_of_payments=181, rate=.072, **MONTHLY,
+    payments_per_year=12, deferred_years=59 / 12)["present_value"])
+case(387, "C", (10.97, 11.11, 11.19, 12.81, 12.88), lambda: ev("12*v", v=solve("0.99*v/(1 - 0.99*v) = 12", "v", .5, 1)))
+case(389, "C", (3.08, 3.42, 3.69, 3.75, 4.04), lambda: 10 / 13 * solve2(
+    ["D*v = 4", "(D + 6)*v = 9"], ["D", "v"], [.1, .1], [50, 1])["D"])
+case(392, "A", (.08, .0875, .1, .1125, .1225), lambda: solve("5*200 + 200*i*Ia(5,0.06)*1.06**5 = 1260", "i", 0, 1))
+case(393, "C", (.045, .0475, .05, .055, .0585), lambda: solve(
+    "20000*adue(5,0.03) + 1.03**(-5)*50000*(1+i)/i = 1000000", "i", .001, 1))
+case(394, "D", (.074, .077, .08, .083, .087), lambda: use(
+    changing_rates, cash_flows=[pay(4, 1)], rates=[dict(until=99, force="1/(8+t)")], value_at=5)["value"] - 1)
+case(395, "D", (400, 420, 440, 441), lambda: use(
+    arithmetic_annuity, first_payment=1, step=1, rate=.05, timing="due", perpetuity=True)["present_value"])
+case(396, "E", (.043, .045, .089, .091, .093), lambda: use(
+    level_annuity, payment=1, payments_per_year=2, present_value=23, timing="due", perpetuity=True)["rate"])
+case(398, "D", (51, 53, 55, 58, 61), lambda: use(equation_of_value, rate=.09, cash_flows=[
+    pay(1, 1, 10, step=1), pay(11, 9, 4, step=-1), pay(15, 5, 0)])["value"])
+case(399, "A", (7626, 7704, 7987, 8068, 8155), lambda: use(
+    single_payment, future=ev("500*s(10,0.08) + 10000"), years=10, rate=.085)["present"])
+case(400, "D", (.068, .069, .07, .071, .072), lambda: use(
+    single_payment, present=1000, future=ev("1000/a(120,0.08/12)*s(120,0.005)"), years=10)["rate"])
+case(401, "A", (44.5, 45, 45.5, 46, 46.5), lambda: ev("65.42/(1 - 1/1.07) - 13650*0.07"))
+
+# ── 403 to 462 ───────────────────────────────────────────────────────────────
+case(403, "B", (.079, .08, .081, .082, .083), lambda: use(
+    level_annuity, payment=ev("10000*(1.0225**4 - 1)"), number_of_payments=5, accumulated_value=5461)["rate"])
+case(404, "D", (.0382, .0386, .039, .0394, .0398), lambda: use(
+    bond, coupon_rate=.1, years=3, coupons_per_year=1, find_item="yield_rate", price=use(
+        yield_curve, spot_rates=[.03, .035, .04], cash_flows=[pay(1, 100, 3), pay(3, 1000)])["present_value"])["yield_rate"])
+case(405, "A", (82, 120, 147, 202, 223), lambda: use(
+    varying_loan, rate=.12, **MONTHLY, payments_per_year=12, payment_numbers=[1], blocks=[dict(
+        count=60, growth=.01, amount=use(geometric_annuity, growth=.01, number_of_payments=60, present_value=12000,
+                                         rate=.12, **MONTHLY, payments_per_year=12)["first_payment"])]
+)["schedule"][0]["principal"])
+case(407, "E", (209, 269, 278, 329, 338), lambda: 60 + use(
+    level_loan, loan=150000, payment=1000, rate=.06, **MONTHLY, payments_per_year=12)["total_number_with_drop"])
+case(408, "C", (.0452, .0463, .0474, .0485, .0487), lambda: use(
+    level_annuity, payment=1, number_of_payments=4, present_value=use(
+        yield_curve, spot_rates=[.0425, .045, .0475, .05], cash_flows=[pay(1, 1, 4)])["present_value"])["rate"])
+case(409, "B", (4.74, 5.02, 7.36, 10), lambda: use(
+    duration_and_convexity, cash_flows=[pay(1, 1, 10)], rate=.06)["macaulay_duration"])
+case(411, "E", (14, 14.46, 15.07, 15.94, 16), lambda: use(
+    duration_and_convexity, cash_flows=[pay(1, 1, 0)], rate=solve("1/i = 15", "i", .001, 1))["macaulay_duration"])
+case(413, "E", (8298, 8361, 8723, 9036, 9099), lambda: use(
+    varying_loan, loan=ev("359.37*a(60,0.0025)"), rate=.03, **MONTHLY, payments_per_year=12, payment_numbers=[36],
+    blocks=[dict(count=24, amount=359.37), dict(count=2, amount=0), dict(count=34, amount=359.37)]
+)["schedule"][0]["balance_after"])
+case(415, "A", (1.127, 1.133, 1.145, 1.152, 1.19), lambda: ev(
+    "(a(48,j) + 1.5*w*a(48,j))/(1.2*adue(48,j) + 0.9*w*adue(48,j))".replace("w", "1.006**(-48)").replace("j", "0.006")))
+case(416, "C", (400, 512, 608, 671, 716), lambda: ev(
+    "1000*(0.5*(1 - w**3) + w**3)", w=solve("0.5*(1 - w) + w = 0.8", "w", 0, 1)))
+case(417, "D", (3944, 3948, 3967, 4361, 4514), lambda: (lambda n: use(
+    callable_bond, face=5000, coupon_rate=.05, yield_rate=.06, coupons_per_year=1,
+    call_periods=[dict(first_coupon=n - 10, last_coupon=n, redemption=5000)])["price"])(round(use(
+        bond, face=5000, coupon_rate=.05, price=4361, yield_rate=.06, coupons_per_year=1, find_item="years")["years"])))
+case(419, "D", (.0524, .0536, .0558, .0565, .0576), lambda: use(
+    bond, face=950, years=15, price=1000, coupons_per_year=4, yield_type="effective", find_item="coupon_rate",
+    yield_rate=use(single_payment, present=3000, future=5000, years=10)["rate"])["coupon_rate"])
+case(420, "D", (5249, 5530, 5617, 5917, 6046), lambda: use(equation_of_value, rate=.07, cash_flows=[
+    pay(0, 350, 5, growth=.03), pay(5, 350 * 1.03 ** 4, 0)])["value"])
+case(422, "A", (1415, 1418, 1422, 1427, 1435), lambda: use(
+    level_annuity, present_value=225000, number_of_payments=360, payments_per_year=12, timing="due", **MONTHLY, rate=use(
+        level_loan, loan=225000, payment=1960, number_of_payments=180, payments_per_year=12, **MONTHLY)["rate"])["payment"])
+case(423, "A", (19, 19.5, 20, 21), lambda: use(
+    duration_and_convexity, cash_flows=[pay(1, 1, 0)], rate=solve("(1+i)/i = 20", "i", .001, 1))["modified_duration"])
+case(424, "D", (1299, 1309, 1345, 1374, 1385), lambda: use(
+    geometric_annuity, growth=-.02, rate=.078, perpetuity=True, present_value=use(
+        geometric_annuity, first_payment=1500, growth=-.02, rate=.087, perpetuity=True)["present_value"])["first_payment"])
+case(425, "C", (1000, 1385, 1650, 1667, 1768), lambda: use(
+    immunize, liabilities=[pay(2, 1000), pay(4, 750)], rate=.06, time_1=0, time_2=3)["asset_2"]["maturity_amount"])
+case(426, "B", (4926, 4975, 5000, 5025, 5074), lambda: use(
+    immunize, liabilities=[pay(.75, 10000)], rate=.02, time_1=.5, time_2=1)["asset_1"]["maturity_amount"])
+case(427, "D", (.0454, .0456, .0479, .0491, .0513), lambda: use(
+    bond, face=7000, coupon_rate=.06, years=18, redemption=7500, coupons_per_year=1, find_item="yield_rate",
+    price=ev("(420*s(18,0.057) + 7500)*1.0518**(-18)"))["yield_rate"])
+case(428, "A", (12150, 12450, 12750, 13050, 13380), lambda: use(equation_of_value, rate=.0494, cash_flows=[
+    pay(0, 3000, 0, 2), pay(1, 0, 0, .5, x=-1)])["X"])
+case(429, "A", (6.27, 6.32, 6.47, 6.89, 7.58), lambda: use(
+    duration_and_convexity, cash_flows=[pay(1, 9, 10), pay(10, 100)], rate=.1)["modified_duration"])
+case(430, "B", (938, 942, 945, 948, 951), lambda: solve(HALF_YIELD.replace("w", "0.89"), "F", 1, 5000))
+case(431, "E", (3.85, 3.95, 4, 4.1, 4.26), lambda: use(
+    bond, coupon_rate=.06, years=10, yield_rate=.05, yield_type="effective", coupon_number=12
+)["at_coupon"]["premium_amortized"])
+case(433, "A", (0, 142, 144, 234, 378), lambda: (lambda s: abs(s[0]["balance_after"] - s[1]["balance_after"]))(use(
+    varying_loan, rate=.101, payment_numbers=[5, 15], blocks=[
+        dict(count=5, amount=100), dict(count=5, amount=0), dict(count=10, amount=100)])["schedule"]))
+case(434, "E", (1150, 1160, 1170, 1180, 1190), lambda: use(
+    equation_of_value, **SEMI, cash_flows=[pay(.5, 40, 30, 2), pay(15.5, 50, 30, 2), pay(30, 1000)], rate=use(
+        bond, coupon_rate=.09, years=30, price=1249.45, find_item="yield_rate")["yield_rate"])["value"])
+case(435, "A", (1115, 1119, 1126, 1135, 1144), lambda: use(
+    callable_bond, face=1000, coupon_rate=.06, yield_rate=.05, call_periods=[
+        dict(first_coupon=n, last_coupon=n, redemption=c) for n, c in ((20, 1060), (30, 1030), (40, 1000))])["price"])
+case(436, "B", (1008181, 1119091, 1200000, 1210000, 1219999), lambda: use(
+    arithmetic_annuity, step=1000, rate=.1, perpetuity=True, first_payment=21000 + use(
+        arithmetic_annuity, step=1000, present_value=1e6, rate=.1, timing="due", perpetuity=True)["first_payment"]
+)["present_value"])
+case(437, "D", (22135, 22170, 22234, 22671, 23660), lambda: ev("20000 + 50*s(25,i)", i=solve(
+    "50*s(16,i) = 1263.74", "i", .001, .5)))
+case(438, "E", (697, 875, 1675, 3295, 4827), lambda: solve(
+    "0.975*X = 250 + (X - 250)*1.242**(-45/365)", "X", 300, 50000))
+case(439, "D", (50011, 58147, 60007, 62257, 67088), lambda: ev("20*P + 20*Q", P=ev("20000/a(40,0.08)"), Q=use(
+    refinance_loan, loan=20000, rate=.08, payments_made=20, number_of_payments=40, new_rate=.06,
+    new_number_of_payments=20)["new_payment"]))
+case(440, "C", (-.0076, -.0064, -.0061, -.0032, -.0017), lambda: (lambda m: use(
+    approximate_price_change, present_value_now=m["present_value"], modified_duration=m["modified_duration"],
+    rate_now=.0625, new_rate=.0575)["first_order_modified"] / ev("1 + 1/0.0575") - 1)(use(
+        duration_and_convexity, cash_flows=[pay(0, 1, 0)], rate=.0625)))
+case(441, "E", (.215, .24, .245, .268, .274), lambda: solve(
+    "198000*(1 - (1+i)**(-1/12)) = 100000*(1 - (1+i)**(-1/6))", "i", .001, 2))
+case(442, "C", (.04, .0408, .0417, .0435, .05), lambda: use(
+    changing_rates, cash_flows=[pay(4, 1)], rates=[dict(until=99, force="1/(20+t)")], value_at=5)["value"] - 1)
+case(443, "C", (133.02, 144.68, 146.41, 146.7, 147.12), lambda: ev("M*1.1**4", M=solve(
+    "M*sdue(12,0.002)*total(1.1**k*1.002**(12*(9-k)), k, 0, 9) = 21234.05", "M", 1, 5000)))
+case(444, "D", (41.79, 42.03, 43.78, 44.25, 45.52), lambda: (lambda n: solve(
+    f"20*a({4 * n},1.0325**0.5-1) - R*a({n},1.0325**2-1) = 401.5", "R", 1, 500))(solve(
+        "20*a(4*n,1.0325**0.5-1) - 32.5*a(2*n,0.0325) = 169.3", "n", 1, 80)))
+case(445, "E", (21503.55, 21596.97, 21736.3, 21779.69, 21784.47), lambda: (lambda i: use(
+    approximate_price_change, present_value_now=20400, modified_duration=13.101, rate_now=i, new_rate=i - .005
+)["first_order_macaulay"])(solve("20400*((1+i)/(0.995+i))**(11.735*(1+i)) = 21635.83", "i", .006, 1)))
+case(446, "D", (13950, 13978, 14008, 14062, 14117), lambda: use(equation_of_value, rate=.048, **MONTHLY, cash_flows=[
+    pay(0, 100, 42, 6, step=5), pay(1 / 12, 100, 42, 6, step=5)])["value"])
+case(447, "A", (30.28, 30.89, 31.25, 31.88, 32.22), lambda: use(
+    duration_and_convexity, cash_flows=[pay(0, 1.02, 0)], rate=solve("(1+i)/i = 32.25", "i", .001, 1))["modified_duration"])
+case(448, "D", (7.77, 13.1, 22.97, 30.91, 31.55), lambda: ev("(2092.88*j - 30.25)*(1+j)**43", j=solve(
+    "2092.88*(1+j)**15 - 30.25*s(15,j) = 2316.30", "j", .001, .5)))
+case(449, "C", (901, 940, 1018, 1261, 1270), lambda: use(equation_of_value, rate=.08, **SEMI, cash_flows=[
+    pay(.5, 35, 10, 2), pay(5.5, 45, 30, 2), pay(20, 1000)])["value"])
+case(451, "E", (124847, 152717, 184484, 206608, 209778), lambda: use(
+    equation_of_value, rate=.05, **QUARTERLY, value_at=20, cash_flows=[
+        pay(0, 1000, 20, 4), pay(5, 1020, 60, 4, growth=.02)])["value"])
+case(454, "E", (.0563, .0567, .0571, .069, .0714), lambda: ev("(5000 - 4730)/(4730 - 4478) - 1"))
+case(455, "E", (52.05, 52.23, 53.2, 53.92, 54.6), lambda: (lambda n: solve(
+    f"34*a({2 * n},1.015**2-1) - R*a({n},1.015**4-1) = 138.88", "R", 1, 500))(solve(
+        "34*a(2*n,1.015**2-1) - 15*a(4*n,0.015) = 73.78", "n", 1, 80)))
+case(456, "E", (18, 19, 20, 21, 22), lambda: math.ceil(solve("s(n,0.01) = 0.5*s(40,0.01)", "n", 1, 40)))
+case(457, "B", (5, 10, 15, 20, 25), lambda: solve(
+    "a(2*n,0.02)/a(n,0.02) = (100 - 91.8243)/(100 - 95.5087)", "n", 1, 100))
+case(458, "B", (5.48, 5.52, 5.56, 5.58, 5.6), lambda: use(
+    duration_and_convexity, rate=.1, cash_flows=[pay(3, 1000), pay(4, 3000), pay(7, solve(
+        "(2*1000*1.1**(-2) + 3*3000*1.1**(-3) + 5*X*1.1**(-5))/1.1"
+        " = 4*(1000*1.1**(-2) + 3000*1.1**(-3) + X*1.1**(-5))", "X", 1, 1e6))])["modified_duration"])
+
+
+def first_order(flow, now, new, method):
+    """The first-order estimate at the new rate, the price now, and the true price at the new rate."""
+    m, true = (use(duration_and_convexity, cash_flows=[flow], rate=i) for i in (now, new))
+    estimate = use(approximate_price_change, present_value_now=m["present_value"], rate_now=now, new_rate=new,
+                   modified_duration=m["modified_duration"])["first_order_" + method]
+    return estimate, m["present_value"], true["present_value"]
+
+
+case(459, "A", (40816, 43673, 43791, 47290, 57143), lambda: (lambda e, now, true: e - now)(
+    *first_order(pay(0, 10000, 0), .07, .05, "modified")))
+case(460, "B", (-.0278, -.0204, -.0192, -.0124, -.0106), lambda: (lambda e, now, true: e / true - 1)(
+    *first_order(pay(1, 1, 0, growth=-.005), .065, .055, "modified")))
+case(461, "D", (-.0148, -.0116, -.0092, -.0049, -.0026), lambda: (lambda e, now, true: e / true - 1)(
+    *first_order(pay(0, 1, 0, growth=-.02), .08, .07, "macaulay")))
+case(462, "D", (1483350, 2350407, 2916667, 3367821, 4330426), lambda: use(
+    level_loan, loan=5e6, payment=303244.53, rate=.065, **SEMI, payments_per_year=2, payments_already_made=10
+)["outstanding_balance"])
 
 
 def run(number):

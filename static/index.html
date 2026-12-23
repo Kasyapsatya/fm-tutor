@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FM tutor</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23fbbf24'/%3E%3Cpath d='M9 23V9h6M9 16h5M18 23V9l3.500 7L25 9v14' fill='none' stroke='%23060913' stroke-width='2.500'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/static/katex/katex.min.css">
+<script src="/static/katex/katex.min.js"></script>
 <style>
 @font-face { font-family: "IBM Plex Sans"; font-weight: 400; src: url(/static/fonts/ibm-plex-sans-latin-400-normal.woff2) format("woff2"); }
 @font-face { font-family: "IBM Plex Sans"; font-weight: 500; src: url(/static/fonts/ibm-plex-sans-latin-500-normal.woff2) format("woff2"); }
@@ -81,6 +83,7 @@ header h1 { flex: 1; min-width: 0; margin: 0; font: 500 15px/1.4 var(--sans); co
 .words pre code { color: var(--text); }
 .words .table { overflow-x: auto; margin-bottom: 12px; } .words table { border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
 .words th, .words td { padding: 6px 16px 6px 0; border-bottom: 1px solid var(--line); text-align: left; } .words th { color: var(--white); font-weight: 600; }
+.words .katex { font-size: 1.1em; } .words .katex-display { margin: 10px 0; padding: 4px 0; text-align: left; overflow-x: auto; overflow-y: hidden; } .words .katex-display > .katex { text-align: left; }
 .failed { color: #fda4af; }
 .waiting { color: var(--quiet); display: flex; align-items: center; gap: 10px; }
 .waiting::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--gold-400); animation: beat 1.2s ease-in-out infinite; }
@@ -198,19 +201,62 @@ let about = { ready: true }, chats = [], current = null, turns = [];
 const live = new Map();   // chat id -> the turn that is being answered now
 const drafts = new Map(); // chat id -> unsent text
 
+/* ---------- maths in replies: $...$ or \(...\) in a line, $$...$$ or \[...\] on its own ---------- */
+// Each formula is taken out first and leaves a mark, so its * and | are not read as formatting.
+const IN_LINE = "\uE000", ON_OWN = "\uE001", END = "\uE002", drawn = new Map();
+function takeMaths(text, live) {
+  const found = [], keep = (tex, own) => (own ? ON_OWN : IN_LINE) + (found.push(tex.trim()) - 1) + END;
+  const pattern = /```[\s\S]*?(?:```|$)|`[^`\n]+`|\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|(?<![\\$\w])\$(?![\s$])((?:\\.|[^$\\\n])+?)(?<!\s)\$(?![\d$])/g;
+  let out = "", at = 0;
+  for (let m; (m = pattern.exec(text));) {
+    const own = m[1] ?? m[2], line = m[3] ?? m[4];
+    if (m[4] && isMoney(m[4])) { pattern.lastIndex = m.index + 1; continue; }  // the next $ may start a formula
+    out += text.slice(at, m.index) + (own ? keep(own, true) : line ? keep(line, false) : m[0]);
+    at = pattern.lastIndex;
+  }
+  text = out + text.slice(at);
+  if (live) text = text.replace(/(\$\$|\\\[|\\\()[\s\S]*$|(?<![\\$\w])\$(?=[^\s\d$])[^$\n]*$/, ""); // still being written
+  return [text, found];
+}
+// "$1,000 (at 5%) or $" is about money, not a formula.
+function isMoney(s) { return s.split("(").length !== s.split(")").length || (!s.includes("\\") && /[a-z]{3,}\s+[a-z]{2,}/i.test(s)); }
+// KaTeX's own angle is too large under an annuity symbol.
+const ANGLE = String.raw`{\overline{\vphantom{1}#1\kern.1em}\kern-.04em\rule[-.1em]{.04em}{.68em}}`;
+const macros = () => ({ "\\angl": ANGLE, "\\actuarialangle": ANGLE, "\\angln": "\\angl{n}" });
+function formula(tex, own) {
+  const key = own + tex;
+  if (!drawn.has(key)) {
+    const node = el("span");
+    try { katex.render(tex, node, { displayMode: own, throwOnError: true, strict: "ignore", trust: false, macros: macros() }); }
+    catch (e) { node.replaceChildren(el("code", { textContent: tex })); }
+    if (drawn.size > 500) drawn.clear();
+    drawn.set(key, node);
+  }
+  return drawn.get(key).cloneNode(true);
+}
+let maths = [];
+function plain(node, text) {
+  for (const part of text.split(/([\uE000\uE001]\d+\uE002)/)) {
+    const tex = /^[\uE000\uE001]/.test(part) ? maths[parseInt(part.slice(1))] : null;
+    node.append(tex == null ? part.replace(/\\\$/g, "$") : formula(tex, part[0] === ON_OWN));
+  }
+  return node;
+}
+const alone = line => /^\s*\uE001\d+\uE002\s*$/.test(line);
+
 /* ---------- light formatting of replies ---------- */
 // ** is also "to the power of" in maths, so bold needs a space or line edge before it.
 function inline(node, text) {
   const pattern = /`([^`\n]+)`|(?<![^\s("'])\*\*(?=\S)([^\n]+?)(?<=\S)\*\*(?![\w(*])/g;
   let at = 0;
   for (const m of text.matchAll(pattern)) {
-    node.append(text.slice(at, m.index), m[1] != null ? el("code", { textContent: m[1] }) : el("strong", { textContent: m[2] }));
+    plain(node, text.slice(at, m.index)).append(m[1] != null ? el("code", { textContent: m[1] }) : plain(el("strong"), m[2]));
     at = m.index + m[0].length;
   }
-  node.append(text.slice(at));
-  return node;
+  return plain(node, text.slice(at));
 }
-function words(text) {
+function words(text, live) {
+  [text, maths] = takeMaths(text, live);
   const out = el("div", { className: "words" }), lines = text.replace(/\r/g, "").split("\n");
   const BLOCK = /^\s*(```|#{1,6}\s|[-*•]\s|\d+[.)]\s|\|.*\|\s*$)/;
   let i = 0;
@@ -239,7 +285,7 @@ function words(text) {
       while (i < lines.length) {
         const hit = lines[i].match(item);
         if (hit) list.append(inline(el("li"), hit[1]));
-        else if (/^\s{2,}\S/.test(lines[i])) { list.lastChild.append(el("br")); inline(list.lastChild, lines[i].trim().replace(/^[-*•]\s+/, "• ")); }
+        else if (/^\s{2,}\S/.test(lines[i])) { if (!alone(lines[i]) && !alone(lines[i - 1])) list.lastChild.append(el("br")); inline(list.lastChild, lines[i].trim().replace(/^[-*•]\s+/, "• ")); }
         else if (!lines[i].trim() && item.test(lines[i + 1] || "")) { /* a gap inside one list */ }
         else break;
         i++;
@@ -248,7 +294,7 @@ function words(text) {
     } else {
       const p = el("p"); let first = true;
       while (i < lines.length && lines[i].trim() && (first || !BLOCK.test(lines[i]))) {
-        if (!first) p.append(el("br"));
+        if (!first && !alone(lines[i]) && !alone(lines[i - 1])) p.append(el("br"));
         inline(p, lines[i].trim()); first = false; i++;
       }
       out.append(p);
@@ -288,7 +334,7 @@ function drawTurn(turn, last) {
     reply.append(el("p", { className: "failed", textContent: "The tutor could not reply. " + turn.reply }));
     if (last) reply.append(el("button", { className: "next", textContent: "Try again", onclick: () => send(turn.question) }));
   } else {
-    if (turn.reply) reply.append(words(turn.reply));
+    if (turn.reply) reply.append(words(turn.reply, turn.state === "running"));
     if (turn.state === "running" && (turn.doing || !turn.reply))
       reply.append(el("div", { className: "waiting", textContent: turn.doing ? `Running ${turn.doing}` : turn.agent ? `${turn.agent} agent is working` : "Choosing an agent" }));
     if (last && turn.state === "done" && !/full solution/i.test(turn.question))

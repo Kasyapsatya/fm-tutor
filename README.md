@@ -42,6 +42,8 @@ This opens http://127.0.0.1:8010 on your own computer and uses the team of secti
 - Every chat is saved. Open, rename, search or delete it from the list on the left.
 - Chats are kept in `.fm-tutor\chats.db` in your home folder, outside OneDrive, because syncing can lock the file.
   To move it, add `FM_CHATS_DB=path` to `.env`.
+- Formulas are drawn in LaTeX style with KaTeX, which is in `static/katex`, so no internet is needed for them.
+  Chats saved before this change keep their plain formulas.
 - The colours are at the top of `static/index.html`.
 - There is no sign-in. It answers only on this computer, so do not put it on a public server as it is.
 
@@ -64,8 +66,17 @@ Conventions follow the SOA's notation note and study note FM-24-17.
     python team.py "Your question. Full solution."     one question, no chat page
     python soa_checks.py                                the tools against the SOA's published answers
 
-`soa_checks.py` runs 233 of sample questions 1 to 267. A person wrote those tool calls, so it shows that the tools
-are enough, not that the model always chooses them correctly. Try the live team on real questions as well.
+`soa_checks.py` covers 400 of the 456 sample questions that have a published answer. The other 56 ask for a formula or a
+definition, compare cases, or lose their formulas in the PDF text. A person wrote those tool calls, so it shows that the
+tools are enough, not that the model chooses them correctly. This script tests that, with your key:
+
+    python score_team.py --spread 10     10 questions spread over the set
+    python score_team.py 1-20            questions 1 to 20
+    python score_team.py --report        the scores so far, by agent
+
+It reads the SOA's sample question and solution PDFs from the folder above this one, sends each question to the team
+without the published letter, and compares the two letters. If you reach a daily limit, run the same command again
+later and it carries on. Results go to `soa_scores.jsonl`, with no question text.
 
 Each question takes about 3 to 5 model requests: one for the lead, the rest for the specialist. To use another model
 for the lead only, add `FM_LEAD_MODEL=model-name` to `.env`.
@@ -90,7 +101,8 @@ For the team, write one tools file per section, then change `EXAM`, `CONVENTIONS
 - `fm_tools/`: unchanged copies of the tools in `ai-actuary/backend/tools`
 - `team.py`, `sections/`: the five section agents and their tools
 - `soa_checks.py`: the tools against SOA sample questions
-- `chat.py`, `static/`: the chat page and its fonts
-- `test_demo.py`, `test_chat.py`, `test_sections.py`: `python -m pytest -q`, no key needed
+- `score_team.py`, `soa_exam.py`: the live team against SOA sample questions, read from your PDFs
+- `chat.py`, `static/`: the chat page, its fonts and KaTeX
+- `test_demo.py`, `test_chat.py`, `test_sections.py`, `test_score.py`: `python -m pytest -q`, no key needed
 
 python -m notebook Notebooks for starting the Jupiter Server
