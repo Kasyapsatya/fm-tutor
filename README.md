@@ -63,3 +63,5 @@ In `tutor.py`, change `SUBJECT`, `SUBJECT_TOOLS`, `CONVENTIONS` and `CHECK_TOOLS
 - `fm_tools/`: unchanged copies of the tools in `ai-actuary/backend/tools`
 - `chat.py`, `static/`: the chat page and its fonts
 - `test_demo.py`, `test_chat.py`: `python -m pytest -q`, no key needed
+
+python -m notebook Notebooks for starting the Jupiter Server
