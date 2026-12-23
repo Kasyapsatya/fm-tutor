@@ -4,8 +4,8 @@ The agent writes the equation. These tools solve it. There is no separate
 "quadratic tool" or "simultaneous equations tool".
 
 Expressions are read by a restricted parser. Only numbers, named unknowns,
-+ - * / ** and the functions in FUNCTIONS are allowed, so text written by a
-model is never executed as code.
++ - * / **, the functions in FUNCTIONS and the two forms in SERIES are allowed,
+so text written by a model is never executed as code.
 """
 import ast
 import math
@@ -21,7 +21,34 @@ def _s(n, i):
     return n if abs(i) < 1e-12 else ((1 + i) ** n - 1) / i
 
 
-FUNCTIONS = {"a": _a, "s": _s, "exp": math.exp, "ln": math.log, "sqrt": math.sqrt}
+def _delta_ratio(i):
+    return 1.0 if abs(i) < 1e-12 else i / math.log1p(i)
+
+
+def _ia(n, i):
+    return n * (n + 1) / 2 if abs(i) < 1e-9 else (_a(n, i) * (1 + i) - n * (1 + i) ** (-n)) / i
+
+
+def _da(n, i):
+    return n * (n + 1) / 2 if abs(i) < 1e-9 else (n - _a(n, i)) / i
+
+
+def _ga(n, i, g):
+    return n / (1 + i) if abs(i - g) < 1e-12 else (1 - ((1 + g) / (1 + i)) ** n) / (i - g)
+
+
+FUNCTIONS = {
+    "a": _a, "s": _s,                                   # immediate
+    "adue": lambda n, i: _a(n, i) * (1 + i), "sdue": lambda n, i: _s(n, i) * (1 + i),
+    "abar": lambda n, i: _a(n, i) * _delta_ratio(i), "sbar": lambda n, i: _s(n, i) * _delta_ratio(i),
+    "Ia": _ia, "Da": _da,                               # 1, 2, ..., n and n, n-1, ..., 1
+    "ga": _ga,                                          # 1, (1+g), (1+g)^2, ... for n payments
+    "exp": math.exp, "ln": math.log, "sqrt": math.sqrt,
+}
+SERIES = ("total", "integral")  # total(formula, k, first, last) and integral(formula, t, from, to)
+ALLOWED = ("numbers, + - * / **, exp, ln, sqrt, the annuity symbols a(n,i), s(n,i), adue(n,i), sdue(n,i), "
+           "abar(n,i), sbar(n,i), Ia(n,i), Da(n,i), ga(n,i,g), total(formula, k, first, last) "
+           "and integral(formula, t, from, to)")
 OPERATORS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
              ast.Div: operator.truediv, ast.Pow: operator.pow}
 
@@ -39,12 +66,18 @@ def _check(node, names):
     elif isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.USub, ast.UAdd)):
         _check(node.operand, names)
     elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name) \
+            and node.func.id in SERIES and not node.keywords:
+        if len(node.args) != 4 or not isinstance(node.args[1], ast.Name) or node.args[1].id in names:
+            raise ValueError(f"write {node.func.id}(formula, k, first, last) with a new name for k")
+        _check(node.args[0], names | {node.args[1].id})
+        _check(node.args[2], names)
+        _check(node.args[3], names)
+    elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name) \
             and node.func.id in FUNCTIONS and not node.keywords:
         for arg in node.args:
             _check(arg, names)
     else:
-        raise ValueError("only numbers, unknowns, + - * / ** and "
-                         f"{', '.join(FUNCTIONS)} are allowed")
+        raise ValueError(f"only unknowns and these are allowed: {ALLOWED}")
 
 
 def _value(node, values):
@@ -57,7 +90,26 @@ def _value(node, values):
     if isinstance(node, ast.UnaryOp):
         v = _value(node.operand, values)
         return -v if isinstance(node.op, ast.USub) else v
+    if node.func.id in SERIES:
+        return _series(node, values)
     return FUNCTIONS[node.func.id](*[_value(arg, values) for arg in node.args])
+
+
+def _series(node, values):
+    formula, name = node.args[0], node.args[1].id
+    start, stop = _value(node.args[2], values), _value(node.args[3], values)
+    inner = dict(values)
+
+    def at(x):
+        inner[name] = x
+        return _value(formula, inner)
+    if node.func.id == "total":
+        if stop - start > 2000:
+            raise ValueError("a total can have at most 2,000 terms")
+        return float(sum(at(start + k) for k in range(int(math.floor(stop - start + 1e-9)) + 1)))
+    steps = 100
+    h = (stop - start) / steps
+    return h / 3 * sum((1 if k in (0, steps) else 4 if k % 2 else 2) * at(start + k * h) for k in range(steps + 1))
 
 
 def _parse(text, names):
@@ -69,7 +121,7 @@ def _parse(text, names):
     def f(values):
         try:
             v = _value(tree, values)
-        except (ZeroDivisionError, OverflowError, ValueError):
+        except (ZeroDivisionError, OverflowError, ValueError, TypeError):
             return None
         return v if isinstance(v, float) and math.isfinite(v) else None
     return f
@@ -89,7 +141,7 @@ def _equation(text, names):
     return gap, scale
 
 
-def _roots_one(gap, scale, name, lo, hi, points=4000):
+def _roots_one(gap, name, lo, hi, points):
     def f(x):
         return gap({name: x})
     xs = [lo + (hi - lo) * k / points for k in range(points + 1)]
@@ -192,7 +244,12 @@ def solve_equations(equations: List[str], unknowns: List[str],
     unknowns: names used in the equations, e.g. ["i"] or ["X", "Y"]
     lower, upper: the sensible range for each unknown, in the same order.
         For an interest rate use decimals, e.g. lower [0.0001], upper [1].
-    Allowed: numbers, + - * / **, a(n,i), s(n,i), exp, ln, sqrt.
+    Allowed: numbers, + - * / **, exp, ln, sqrt, and SOA annuity symbols, with i the
+        effective rate per payment period: a(n,i), s(n,i) immediate; adue, sdue due;
+        abar, sbar continuous; Ia(n,i) pays 1, 2, ..., n; Da(n,i) pays n, ..., 1;
+        ga(n,i,g) pays 1, 1+g, (1+g)^2, ...;
+        total(formula, k, first, last), e.g. "total(50*k*(1+i)**(-k), k, 1, 20)";
+        integral(formula, t, from, to).
 
     Every solution returned has been substituted back into every equation.
     One unknown: the whole range is searched. Several unknowns: solutions are
@@ -202,8 +259,8 @@ def solve_equations(equations: List[str], unknowns: List[str],
         n = len(unknowns)
         if not n or not len(equations) == len(lower) == len(upper) == n:
             return {"error": "Give the same number of equations, unknowns, lower and upper values."}
-        if any(not u.isidentifier() or u in FUNCTIONS for u in unknowns) or len(set(unknowns)) != n:
-            return {"error": "Unknowns need distinct simple names that are not a, s, exp, ln or sqrt."}
+        if any(not u.isidentifier() or u in FUNCTIONS or u in SERIES for u in unknowns) or len(set(unknowns)) != n:
+            return {"error": "Unknowns need distinct simple names that are not function names such as a or s."}
         if any(lo >= hi for lo, hi in zip(lower, upper)):
             return {"error": "Each lower value must be below its upper value."}
         pairs = [_equation(e, set(unknowns)) for e in equations]
@@ -211,7 +268,8 @@ def solve_equations(equations: List[str], unknowns: List[str],
         return {"error": f"Could not read the equation: {e}"}
 
     if n == 1:
-        raw = _roots_one(*pairs[0], unknowns[0], lower[0], upper[0])
+        points = 400 if any(word + "(" in equations[0] for word in SERIES) else 4000
+        raw = _roots_one(pairs[0][0], unknowns[0], lower[0], upper[0], points)
     else:
         raw = _roots_many([g for g, _ in pairs], unknowns, lower, upper)
 
@@ -237,7 +295,7 @@ def evaluate(expression: str, values: Optional[Dict[str, float]] = None) -> dict
     """Work out one expression, e.g. "1000*a(10,0.05)*(1.05)**(-5)".
 
     values: numbers for any names used, e.g. {"i": 0.05}.
-    Allowed: numbers, + - * / **, a(n,i), s(n,i), exp, ln, sqrt.
+    Allowed: the same symbols as solve_equations, including adue, Ia, ga, total and integral.
     """
     values = {k: float(v) for k, v in (values or {}).items()}
     try:

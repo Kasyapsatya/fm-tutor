@@ -54,13 +54,15 @@ class Log:
         return result
 
     def status(self):
-        checks = [c["output"] for c in self.calls if c["tool"] in CHECK_NAMES]
+        checks = [c["output"] for c in self.calls if c["tool"] in CHECK_NAMES or "check" in c["output"]]
         if not self.calls:
             return "NO TOOL WAS CALLED. Treat any number as unverified."
         if not checks:
             return "No check was run."
         last = checks[-1]
         ok = "error" not in last and last["result"].get("passed", True)
+        if ok and isinstance(last.get("check"), dict):
+            ok = last["check"]["passed"]
         return "Last check passed." if ok else "Last check FAILED. The number that was checked is not supported."
 
     def save(self, path):

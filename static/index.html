@@ -265,10 +265,11 @@ function show(value) {
 }
 function toolLog(turn, open) {
   const n = turn.calls.length;
-  if (!n) return turn.state === "done" ? el("p", { className: "unlogged", textContent: "No tool was used for this reply, so check any number in it." }) : null;
+  if (!n) return turn.state === "done" ? el("p", { className: "unlogged", textContent: (turn.agent ? turn.agent + ": no" : "No") + " tool was used for this reply, so check any number in it." }) : null;
+  const who = turn.agent ? turn.agent + ": " : "";
   const kind = /passed/.test(turn.status) ? "ok" : /FAILED/.test(turn.status) ? "bad" : "none";
   const box = el("details", { className: "log", open }, el("summary", {}, icon("arrow"),
-    el("span", { className: "count", textContent: n === 1 ? "1 tool call" : n + " tool calls" }),
+    el("span", { className: "count", textContent: who + (n === 1 ? "1 tool call" : n + " tool calls") }),
     el("span", { className: kind, textContent: turn.status.replace("FAILED", "failed") })),
     el("ol", {}, ...turn.calls.map(c => {
       const out = c.output && typeof c.output === "object" && "result" in c.output ? c.output.result : c.output;
@@ -289,7 +290,7 @@ function drawTurn(turn, last) {
   } else {
     if (turn.reply) reply.append(words(turn.reply));
     if (turn.state === "running" && (turn.doing || !turn.reply))
-      reply.append(el("div", { className: "waiting", textContent: turn.doing ? `Running ${turn.doing}` : "Thinking" }));
+      reply.append(el("div", { className: "waiting", textContent: turn.doing ? `Running ${turn.doing}` : turn.agent ? `${turn.agent} agent is working` : "Choosing an agent" }));
     if (last && turn.state === "done" && !/full solution/i.test(turn.question))
       reply.append(el("button", { className: "next", textContent: "Show the full solution", onclick: () => send("Show me the full solution.") }));
   }
@@ -427,6 +428,7 @@ async function send(text) {
       for (const line of lines) {
         const e = JSON.parse(line);
         if (e.type === "text") { turn.reply += e.text; turn.doing = ""; }
+        else if (e.type === "agent") turn.agent = e.agent;
         else if (e.type === "tool_start") turn.doing = e.tool;
         else if (e.type === "tool") { turn.calls.push(e.call); turn.doing = ""; }
         else if (e.type === "done") Object.assign(turn, e.turn, { doing: "" });
@@ -460,7 +462,7 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") document.bod
   try {
     about = await (await api("/api/about")).json();
     $("model").textContent = about.model; $("warn").hidden = about.ready;
-    $("scope").textContent = `Ask about ${about.subject}. You get a hint first, and the full solution when you ask for it. Every calculation is shown with the reply.`;
+    $("scope").textContent = `Ask about ${about.subject}. A lead agent passes your question to one of ${about.agents.length} section agents. You get a hint first, and the full solution when you ask for it. Every calculation is shown with the reply.`;
     $("samples").replaceChildren(...about.samples.map(s => el("button", { onclick: () => { $("text").value = s.text; fit(); ready(); $("text").focus(); } },
       el("b", { textContent: s.label }), el("span", { textContent: s.text }))));
     await loadList();

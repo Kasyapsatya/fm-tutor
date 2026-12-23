@@ -1,6 +1,8 @@
 """The chat page's server, with a local stand-in for the model. No key needed."""
 import json
 import os
+import re
+import sqlite3
 import threading
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -35,16 +37,22 @@ class StandIn:
                     self.wfile.write(b'{"error": {"message": "quota used up"}}')
                     return
                 last = body["messages"][-1]
-                if last["role"] == "tool":
-                    asked = [m["content"] for m in body["messages"] if m["role"] == "user"]
+                offered = [t["function"]["name"] for t in body.get("tools", [])]
+                if "delegate_task_to_member" in offered:  # the lead: always chooses Annuities
+                    deltas = [{"tool_calls": [{"index": 0, "id": f"d{len(outer.seen)}", "type": "function", "function": {
+                        "name": "delegate_task_to_member",
+                        "arguments": json.dumps({"member_id": "annuities", "task": "in the lead's words"})}}]}]
+                elif last["role"] == "tool":
+                    text = "\n".join(m["content"] for m in body["messages"] if m["role"] == "user")
+                    history = re.findall(r"^input: (.*)$", text, re.M)
+                    asked = history + [text.split("</team_history_context>")[-1].strip()]
                     deltas = [{"content": "You asked: "}, {"content": " / ".join(asked)}]
                 else:
                     deltas = [{"tool_calls": [{"index": 0, "id": f"c{len(outer.seen)}", "type": "function", "function": {
-                        "name": "check_level_payments", "arguments": json.dumps(dict(
-                            amount=1000, first_payment_time=6, number_of_payments=10, i=0.05,
-                            claimed_pv=6050.18))}}]}]
+                        "name": "level_annuity", "arguments": json.dumps(dict(
+                            payment=1000, number_of_payments=10, rate=0.05, deferred_years=5))}}]}]
                 for delta in deltas + [{}]:
-                    end = None if delta else ("stop" if last["role"] == "tool" else "tool_calls")
+                    end = None if delta else ("stop" if "content" in deltas[0] else "tool_calls")
                     chunk = {"id": "x", "object": "chat.completion.chunk", "created": 0, "model": "m",
                              "choices": [{"index": 0, "delta": delta, "finish_reason": end}]}
                     self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
@@ -80,10 +88,10 @@ def ask(page, chat, text):
 
 def test_streams_and_logs_the_tools(tmp_path, stand_in):
     events = ask(client(tmp_path / "c.db", stand_in), uuid.uuid4(), "first question")
-    assert [e["type"] for e in events] == ["tool_start", "tool", "text", "text", "done"]
+    assert [e["type"] for e in events] == ["agent", "tool_start", "tool", "text", "text", "done"]
     turn = events[-1]["turn"]
     assert turn["reply"] == "You asked: first question" and turn["status"] == "Last check passed."
-    assert turn["calls"][0]["tool"] == "check_level_payments"
+    assert turn["calls"][0]["tool"] == "level_annuity" and turn["agent"] == "Annuities"
 
 
 def test_remembers_within_a_chat_but_not_across_chats_and_survives_a_restart(tmp_path, stand_in):
@@ -148,3 +156,20 @@ def test_only_this_computer(tmp_path, stand_in):
     page = client(tmp_path / "c.db", stand_in)
     assert page.get("/api/chats", headers={"Host": "elsewhere.example"}).status_code == 400
     assert page.get("/").status_code == 200
+
+
+def test_chat_from_before_the_team_still_opens_and_is_remembered(tmp_path, stand_in):
+    chat = str(uuid.uuid4())
+    db = sqlite3.connect(tmp_path / "c.db")
+    db.executescript("""
+        CREATE TABLE chats (id TEXT PRIMARY KEY, title TEXT, created REAL, updated REAL);
+        CREATE TABLE turns (id INTEGER PRIMARY KEY, chat_id TEXT, question TEXT, reply TEXT,
+            calls TEXT, status TEXT, state TEXT, created REAL);""")
+    db.execute("INSERT INTO chats VALUES (?, 'old', 1, 1)", [chat])
+    db.execute("INSERT INTO turns VALUES (1, ?, 'an old question', 'an old reply', '[]', '', 'done', 1)", [chat])
+    db.commit()
+    db.close()
+    page = client(tmp_path / "c.db", stand_in)
+    assert page.get(f"/api/chats/{chat}").json()["turns"][0]["reply"] == "an old reply"
+    ask(page, chat, "new")
+    assert any("an old question" in json.dumps(request) for request in stand_in.seen)

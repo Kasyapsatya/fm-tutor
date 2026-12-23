@@ -35,7 +35,7 @@ Each run saves its log as `last_log_stage*.json`.
     pip install -r requirements.txt       once more, it has new entries
     python chat.py
 
-This opens http://127.0.0.1:8010 on your own computer and uses the stage 4 tutor.
+This opens http://127.0.0.1:8010 on your own computer and uses the team of section agents described below.
 
 - Within a chat, your last 20 questions and their replies go back to the model with each new one.
   A new chat starts with no memory of the others.
@@ -45,6 +45,31 @@ This opens http://127.0.0.1:8010 on your own computer and uses the stage 4 tutor
 - The colours are at the top of `static/index.html`.
 - There is no sign-in. It answers only on this computer, so do not put it on a public server as it is.
 
+## The team: one agent for each syllabus section
+
+`team.py` covers the February 2027 Exam FM syllabus. A lead agent passes each question to one of five
+specialists, who answers the student directly. Each reply shows which agent answered.
+
+| Section | Tools (in `sections/`) |
+|---|---|
+| Time value of money | convert_interest, single_payment, equation_of_value, changing_rates, real_interest |
+| Annuities | level_annuity, arithmetic_annuity, geometric_annuity |
+| Loans | level_loan, varying_loan, refinance_loan |
+| Bonds | bond, callable_bond, bond_with_reinvestment |
+| Portfolios | npv_and_yield, duration_and_convexity, approximate_price_change, yield_curve, immunization_check, immunize, exact_matching |
+
+All five also have `equation_of_value`, `solve_equations` and `evaluate`, because exam questions mix sections.
+Conventions follow the SOA's notation note and study note FM-24-17.
+
+    python team.py "Your question. Full solution."     one question, no chat page
+    python soa_checks.py                                the tools against the SOA's published answers
+
+`soa_checks.py` runs 233 of sample questions 1 to 267. A person wrote those tool calls, so it shows that the tools
+are enough, not that the model always chooses them correctly. Try the live team on real questions as well.
+
+Each question takes about 3 to 5 model requests: one for the lead, the rest for the specialist. To use another model
+for the lead only, add `FM_LEAD_MODEL=model-name` to `.env`.
+
 ## Before the session
 
 - Run all four stages with the live model several times. The wording changes from run to run.
@@ -52,8 +77,10 @@ This opens http://127.0.0.1:8010 on your own computer and uses the stage 4 tutor
 
 ## Move it to another syllabus
 
-In `tutor.py`, change `SUBJECT`, `SUBJECT_TOOLS`, `CONVENTIONS` and `CHECK_TOOLS`. Stage 1's single tool,
+For the four-stage demo, in `tutor.py`, change `SUBJECT`, `SUBJECT_TOOLS`, `CONVENTIONS` and `CHECK_TOOLS`. Stage 1's single tool,
 `solve_tvm`, is named in `stage_parts`. The maths tools, tutor rules and log stay as they are.
+
+For the team, write one tools file per section, then change `EXAM`, `CONVENTIONS` and `SECTIONS` in `team.py`.
 
 ## Files
 
@@ -61,7 +88,9 @@ In `tutor.py`, change `SUBJECT`, `SUBJECT_TOOLS`, `CONVENTIONS` and `CHECK_TOOLS
 - `maths_tools.py`: equation solver, evaluate, calculus, scan
 - `checks.py`: second routes
 - `fm_tools/`: unchanged copies of the tools in `ai-actuary/backend/tools`
+- `team.py`, `sections/`: the five section agents and their tools
+- `soa_checks.py`: the tools against SOA sample questions
 - `chat.py`, `static/`: the chat page and its fonts
-- `test_demo.py`, `test_chat.py`: `python -m pytest -q`, no key needed
+- `test_demo.py`, `test_chat.py`, `test_sections.py`: `python -m pytest -q`, no key needed
 
 python -m notebook Notebooks for starting the Jupiter Server

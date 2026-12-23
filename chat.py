@@ -1,4 +1,4 @@
-"""The tutor as a chat page on your own computer.
+"""The team of tutors as a chat page on your own computer.
 
   python chat.py                 opens http://127.0.0.1:8010
   python chat.py --port 8020     if 8010 is taken
@@ -24,16 +24,24 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from demo import ANNUITY, LOAN, QUESTIONS
-from tutor import Log, SUBJECT, make_tutor
+from demo import LOAN, QUESTIONS
+from team import EXAM, SECTIONS, make_team
+from tutor import Log
 
 HERE = Path(__file__).parent
 CHAT_RULES = ["Write formulas in plain text, such as 1000*a(10) at 5%. Do not use LaTeX."]
 SAMPLES = [
-    {"label": "Value a deferred annuity", "text": ANNUITY},
-    {"label": "Find a loan payment and balance", "text": LOAN},
-    {"label": "Solve for an unknown rate", "text": QUESTIONS[3][0]},
-    {"label": "Check a student's working", "text": QUESTIONS[4][0]},
+    {"label": "Time value of money", "text":
+        "A fund earns a force of interest of 0.02t for the first 5 years and 6% effective after that. "
+        "How much must be deposited now to have 10,000 at the end of year 12?"},
+    {"label": "Annuities: check a student's working", "text": QUESTIONS[4][0]},
+    {"label": "Loans", "text": LOAN},
+    {"label": "Bonds", "text":
+        "A 20-year 1,000 par bond pays 7% coupons semiannually. It can be called at 1,050 on any coupon date from the "
+        "end of year 10. Find the highest price that guarantees a yield of 5% convertible semiannually."},
+    {"label": "Portfolios and immunization", "text":
+        "A company must pay 50,000 at the end of year 6. It wants to match this with 3-year and 10-year zero-coupon "
+        "bonds, at an effective rate of 5%. How much should it invest in each, and is it immunized?"},
 ]
 
 
@@ -48,6 +56,8 @@ class Store:
                 CREATE TABLE IF NOT EXISTS turns (id INTEGER PRIMARY KEY, chat_id TEXT, question TEXT, reply TEXT,
                     calls TEXT, status TEXT, state TEXT, created REAL);
                 CREATE INDEX IF NOT EXISTS turns_by_chat ON turns (chat_id, id);""")
+            if "agent" not in [row["name"] for row in db.execute("PRAGMA table_info(turns)")]:
+                db.execute("ALTER TABLE turns ADD COLUMN agent TEXT NOT NULL DEFAULT ''")
             db.execute("UPDATE turns SET state='error', reply='The app was closed before this reply finished.' "
                        "WHERE state='running'")
             db.commit()
@@ -86,10 +96,10 @@ class Store:
         return self.write("INSERT INTO turns (chat_id, question, reply, calls, status, state, created) "
                           "VALUES (?,?,'','[]','','running',?)", chat_id, question, now).lastrowid
 
-    def finish_turn(self, turn_id, reply, calls, status, state):
-        self.write("UPDATE turns SET reply=?, calls=?, status=?, state=? WHERE id=?",
-                   reply, json.dumps(calls), status, state, turn_id)
-        return {"id": turn_id, "reply": reply, "calls": calls, "status": status, "state": state}
+    def finish_turn(self, turn_id, reply, calls, status, state, agent):
+        self.write("UPDATE turns SET reply=?, calls=?, status=?, state=?, agent=? WHERE id=?",
+                   reply, json.dumps(calls), status, state, agent, turn_id)
+        return {"id": turn_id, "agent": agent, "reply": reply, "calls": calls, "status": status, "state": state}
 
 
 def plain(value):
@@ -105,6 +115,12 @@ def short_problem(text):
         return text
 
 
+def earlier(turns):
+    """A chat begun before the team existed: hand its turns over in words, since the team has no memory of it."""
+    said = [f"Student: {t['question']}\nTutor: {t['reply']}" for t in turns if t["state"] == "done"][-20:]
+    return ["Earlier in this chat:\n" + "\n".join(said)] if said else []
+
+
 class Question(BaseModel):
     text: str = Field(min_length=1, max_length=20000)
 
@@ -113,7 +129,8 @@ class Title(BaseModel):
     title: str = Field(min_length=1, max_length=120)
 
 
-def make_app(db_path, new_model=lambda: None, ready=True, model_name=""):
+def make_app(db_path, new_model=None, ready=True, model_name=""):
+    from agno.db.base import SessionType
     from agno.db.sqlite import SqliteDb
     Path(db_path).parent.mkdir(parents=True, exist_ok=True)
     store, memory = Store(db_path), SqliteDb(db_file=str(db_path))
@@ -127,18 +144,23 @@ def make_app(db_path, new_model=lambda: None, ready=True, model_name=""):
     def answer(chat_id, turn_id, text, send):
         """Runs in its own thread, so the reply is saved even if the page is closed."""
         log = Log(show=False, on_call=lambda call: send({"type": "tool", "call": plain(call)}))
-        reply, problem = "", None
+        reply, agent, problem, session = "", "", None, f"team-{chat_id}"
         try:
-            tutor = make_tutor(4, model=new_model(), log=log, db=memory, extra_rules=CHAT_RULES)
-            for event in tutor.run(text, session_id=chat_id, stream=True, stream_events=True):
-                if event.event == "RunContent" and event.content:
+            known = memory.get_session(session, SessionType.TEAM)
+            rules = CHAT_RULES + ([] if known else earlier(store.turns(chat_id)))
+            team = make_team(new_model, log=log, db=memory, extra_rules=rules)
+            for event in team.run(text, session_id=session, stream=True, stream_events=True):
+                if event.event == "RunStarted":  # a specialist has the question
+                    agent = event.agent_name
+                    send({"type": "agent", "agent": agent})
+                elif event.event == "TeamRunContent" and event.content:
                     reply += str(event.content)
                     send({"type": "text", "text": str(event.content)})
                 elif event.event == "ToolCallStarted":
                     send({"type": "tool_start", "tool": event.tool.tool_name})
-                elif event.event == "RunCompleted" and event.content:
+                elif event.event == "TeamRunCompleted" and event.content:
                     reply = str(event.content)
-                elif event.event in ("RunError", "RunCancelled"):
+                elif event.event in ("RunError", "RunCancelled", "TeamRunError", "TeamRunCancelled"):
                     problem = str(getattr(event, "content", None) or "The model call failed.")
         except Exception as error:
             problem = f"{type(error).__name__}: {error}"
@@ -146,7 +168,7 @@ def make_app(db_path, new_model=lambda: None, ready=True, model_name=""):
             problem = "The model sent an empty reply."
         try:
             turn = store.finish_turn(turn_id, short_problem(problem) if problem else reply, plain(log.calls), log.status(),
-                                     "error" if problem else "done")
+                                     "error" if problem else "done", agent)
             send({"type": "done", "turn": turn})
         finally:
             with guard:
@@ -163,7 +185,7 @@ def make_app(db_path, new_model=lambda: None, ready=True, model_name=""):
 
     @app.get("/api/about")
     def about():
-        return {"subject": SUBJECT, "model": model_name, "ready": ready, "samples": SAMPLES}
+        return {"subject": EXAM, "agents": [s.title for s in SECTIONS], "model": model_name, "ready": ready, "samples": SAMPLES}
 
     @app.get("/api/chats")
     def chats():
@@ -206,7 +228,8 @@ def make_app(db_path, new_model=lambda: None, ready=True, model_name=""):
     def delete(chat_id: str):
         with guard:
             refuse_if_busy(chat_id)
-        memory.delete_session(chat_id)
+        memory.delete_session(f"team-{chat_id}")
+        memory.delete_session(chat_id)  # chats from before the team
         store.write("DELETE FROM turns WHERE chat_id=?", chat_id)
         store.write("DELETE FROM chats WHERE id=?", chat_id)
         return {"ok": True}
