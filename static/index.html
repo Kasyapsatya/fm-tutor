@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FM tutor</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23fbbf24'/%3E%3Cpath d='M9 23V9h6M9 16h5M18 23V9l3.500 7L25 9v14' fill='none' stroke='%23060913' stroke-width='2.500'/%3E%3C/svg%3E">
+<style>
+@font-face { font-family: "IBM Plex Sans"; font-weight: 400; src: url(/static/fonts/ibm-plex-sans-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: "IBM Plex Sans"; font-weight: 500; src: url(/static/fonts/ibm-plex-sans-latin-500-normal.woff2) format("woff2"); }
+@font-face { font-family: "IBM Plex Sans"; font-weight: 600; src: url(/static/fonts/ibm-plex-sans-latin-600-normal.woff2) format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-weight: 400; src: url(/static/fonts/ibm-plex-mono-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: "Source Serif 4"; font-weight: 600; src: url(/static/fonts/source-serif-4-latin-600-normal.woff2) format("woff2"); }
+
+/* Colours from aiforactuaries.sssia.org. Change them here. */
+:root {
+  --navy-950: #060913; --navy-900: #0b1120; --navy-850: #10192d; --navy-800: #16233d; --navy-700: #233458;
+  --gold-300: #fde047; --gold-400: #fbbf24; --gold-500: #f59e0b;
+  --launch: linear-gradient(135deg, #ff451a 0%, #ff8a00 60%, #f59e0b 100%);
+  --white: #fff; --bright: #f1f5f9; --text: #cbd5e1; --quiet: #94a3b8;
+  --line: #ffffff14; --line-strong: #ffffff26; --ok: #10b981; --bad: #f43f5e;
+  --sans: "IBM Plex Sans", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+  --serif: "Source Serif 4", Georgia, serif;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { display: flex; background: var(--navy-900); color: var(--text); font: 400 16px/1.6 var(--sans); color-scheme: dark; overflow: hidden; }
+button, input, textarea { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+:focus-visible { outline: 2px solid var(--gold-400); outline-offset: 2px; }
+[hidden] { display: none !important; }
+svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+/* Chat list */
+#side { width: 288px; flex: none; display: flex; flex-direction: column; background: var(--navy-850); border-right: 1px solid var(--line); }
+.brand { padding: 20px 20px 16px; font: 600 19px/1.3 var(--serif); color: var(--white); }
+#new { margin: 0 16px 12px; height: 44px; border-radius: 10px; background: var(--launch); color: var(--navy-950); font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px; }
+#new:hover { filter: brightness(1.08); }
+#find { margin: 0 16px 8px; height: 40px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--navy-900); font-size: 14px; }
+#find::placeholder { color: var(--quiet); }
+#list { flex: 1; overflow-y: auto; padding: 0 8px 16px; }
+#list h2 { margin: 16px 12px 4px; font: 500 13px/1.5 var(--sans); color: var(--quiet); }
+#list p { margin: 16px 12px; font-size: 14px; color: var(--quiet); }
+.row { position: relative; display: flex; align-items: center; border-radius: 8px; }
+.row:hover { background: var(--navy-800); }
+.row.on { background: var(--navy-800); color: var(--white); }
+.row .open { flex: 1; min-width: 0; padding: 9px 12px; text-align: left; font-size: 14px; line-height: 1.45; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .tools { display: flex; padding-right: 4px; opacity: 0; width: 0; overflow: hidden; }
+.row:hover .tools, .row:focus-within .tools, .row.on .tools { opacity: 1; width: auto; }
+.icon { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 6px; color: var(--quiet); }
+.icon:hover { color: var(--white); background: var(--navy-700); }
+.icon svg { width: 15px; height: 15px; }
+.row input { flex: 1; min-width: 0; margin: 4px; padding: 5px 8px; border: 1px solid var(--gold-400); border-radius: 6px; background: var(--navy-900); font-size: 14px; }
+.row .sure { display: flex; align-items: center; gap: 4px; width: 100%; padding: 4px 4px 4px 12px; font-size: 14px; }
+.row .sure span { flex: 1; }
+.row .sure button { height: 32px; padding: 0 10px; border-radius: 6px; }
+.row .sure button:hover { background: var(--navy-700); }
+.row .sure .yes { color: #fda4af; font-weight: 500; }
+
+/* Conversation */
+main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+header { height: 60px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 24px; border-bottom: 1px solid var(--line); }
+header h1 { flex: 1; min-width: 0; margin: 0; font: 500 15px/1.4 var(--sans); color: var(--bright); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#model { font-size: 13px; color: var(--quiet); white-space: nowrap; }
+#menu { display: none; }
+#warn { padding: 12px 24px; background: #fbbf241f; color: var(--bright); font-size: 14px; }
+#warn code { font-family: var(--mono); font-size: 13px; color: var(--gold-300); }
+#scroll { flex: 1; overflow-y: auto; }
+.column { width: 100%; max-width: 792px; margin: 0 auto; padding: 0 24px; }
+#turns { padding-top: 32px; padding-bottom: 24px; }
+.asked { margin: 0 0 20px auto; width: fit-content; max-width: 85%; padding: 12px 16px; border-radius: 14px 14px 4px 14px; background: var(--navy-800); color: var(--bright); white-space: pre-wrap; overflow-wrap: anywhere; }
+.reply { margin-bottom: 40px; overflow-wrap: anywhere; }
+.reply .words > :first-child { margin-top: 0; } .reply .words > :last-child { margin-bottom: 0; }
+.words p { margin: 0 0 12px; } .words ul, .words ol { margin: 0 0 12px; padding-left: 24px; } .words li { margin: 4px 0; }
+.words h3 { margin: 20px 0 8px; font: 600 17px/1.4 var(--sans); color: var(--white); }
+.words strong { font-weight: 600; color: var(--white); }
+.words code { font: 14px/1.5 var(--mono); color: var(--gold-300); }
+.words pre { margin: 0 0 12px; padding: 12px 16px; border-radius: 8px; background: var(--navy-950); overflow-x: auto; }
+.words pre code { color: var(--text); }
+.words .table { overflow-x: auto; margin-bottom: 12px; } .words table { border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.words th, .words td { padding: 6px 16px 6px 0; border-bottom: 1px solid var(--line); text-align: left; } .words th { color: var(--white); font-weight: 600; }
+.failed { color: #fda4af; }
+.waiting { color: var(--quiet); display: flex; align-items: center; gap: 10px; }
+.waiting::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--gold-400); animation: beat 1.2s ease-in-out infinite; }
+@keyframes beat { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .waiting::before { animation: none; } }
+
+/* Tool log */
+.log { margin: 0 0 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--navy-850); }
+.log summary { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; min-height: 44px; padding: 8px 16px; cursor: pointer; font-size: 14px; list-style: none; border-radius: 10px; }
+.log summary::-webkit-details-marker { display: none; }
+.log summary svg { width: 14px; height: 14px; color: var(--quiet); transition: transform .15s; }
+.log[open] summary svg { transform: rotate(90deg); }
+.log .count { flex: 1; color: var(--bright); }
+.log .ok { color: #34d399; } .log .bad { color: #fda4af; } .log .none { color: var(--quiet); }
+.log ol { margin: 0; padding: 0 16px 4px; list-style: none; }
+.log li { padding: 12px 0; border-top: 1px solid var(--line); font: 13px/1.6 var(--mono); }
+.log li b { display: block; font-weight: 400; font-size: 14px; color: var(--gold-400); }
+.log dl { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 2px 12px; margin: 4px 0 0; }
+.log dt { color: var(--quiet); } .log dd { margin: 0; overflow-wrap: anywhere; }
+.unlogged { margin: 0 0 12px; font-size: 14px; color: var(--quiet); }
+.next { display: inline-flex; align-items: center; margin-top: 16px; min-height: 40px; padding: 0 16px; border: 1px solid var(--line-strong); border-radius: 10px; font-size: 14px; color: var(--bright); }
+.next:hover { background: var(--navy-800); }
+
+/* First screen */
+#hello { padding-top: max(48px, 14vh); padding-bottom: 32px; }
+#hello h2 { margin: 0 0 8px; font: 600 36px/1.2 var(--serif); color: var(--white); text-wrap: balance; }
+#hello > p { margin: 0 0 32px; max-width: 60ch; }
+#samples { border-top: 1px solid var(--line); }
+#samples button { display: block; width: 100%; padding: 14px 8px; text-align: left; border-bottom: 1px solid var(--line); }
+#samples button:hover { background: var(--navy-850); }
+#samples b { display: block; font-weight: 500; color: var(--gold-400); }
+#samples span { display: block; font-size: 14px; color: var(--quiet); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Composer */
+#ask { flex: none; padding-top: 8px; padding-bottom: 20px; }
+.box { display: flex; align-items: flex-end; gap: 8px; padding: 8px; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--navy-850); }
+.box:focus-within { border-color: var(--gold-400); }
+#text { flex: 1; min-width: 0; max-height: 200px; padding: 8px; border: 0; background: none; resize: none; line-height: 1.5; }
+#text:focus { outline: none; } #text::placeholder { color: var(--quiet); }
+#send { width: 40px; height: 40px; border-radius: 10px; background: var(--launch); color: var(--navy-950); display: grid; place-items: center; }
+#send:disabled { background: var(--navy-700); color: var(--quiet); }
+#note { margin: 8px 0 0; font-size: 14px; color: #fda4af; }
+#shade { display: none; }
+
+@media (max-width: 820px) {
+  #side { position: fixed; inset: 0 auto 0 0; z-index: 2; transform: translateX(-100%); visibility: hidden; transition: transform .2s; }
+  body.menu #side { transform: none; visibility: visible; }
+  body.menu #shade { display: block; position: fixed; inset: 0; z-index: 1; background: #060913b3; }
+  #menu { display: grid; width: 40px; height: 40px; margin-left: -8px; }
+  header, #warn { padding-left: 16px; padding-right: 16px; } .column { padding-left: 16px; padding-right: 16px; }
+  #hello { padding-top: 32px; } #hello h2 { font-size: 28px; }
+  .row .tools { opacity: 1; width: auto; }
+}
+</style>
+</head>
+<body>
+<nav id="side" aria-label="Chats">
+  <div class="brand">FM tutor</div>
+  <button id="new"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New chat</button>
+  <input id="find" type="search" placeholder="Search chat titles" aria-label="Search chat titles">
+  <div id="list"></div>
+</nav>
+<div id="shade"></div>
+<main>
+  <header>
+    <button id="menu" class="icon" aria-label="Show chats"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <h1 id="title">New chat</h1>
+    <span id="model"></span>
+  </header>
+  <div id="warn" hidden>No Google key was found. Add <code>GOOGLE_API_KEY=your-key</code> to the <code>.env</code> file in the fm-tutor-demo folder, then start the app again.</div>
+  <div id="scroll">
+    <section id="hello" class="column">
+      <h2>What are you working on?</h2>
+      <p id="scope"></p>
+      <div id="samples"></div>
+    </section>
+    <section id="turns" class="column" aria-live="polite" hidden></section>
+  </div>
+  <form id="ask" class="column">
+    <div class="box">
+      <textarea id="text" rows="1" placeholder="Ask a question, or paste your working" aria-label="Your question"></textarea>
+      <button id="send" aria-label="Send" disabled><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+    </div>
+    <p id="note" role="alert" hidden></p>
+  </form>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const ICON = {
+  arrow: "M9 6l6 6-6 6", edit: "M4 20h4L19 9l-4-4L4 16zM13 7l4 4", bin: "M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13",
+};
+// Text always goes in as text, never as HTML, because a model wrote it.
+function el(tag, props = {}, ...kids) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...kids.filter(k => k != null));
+  return node;
+}
+function icon(name) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute("d", ICON[name]); svg.append(path);
+  return svg;
+}
+async function api(path, method = "GET", body) {
+  const r = await fetch(path, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body && JSON.stringify(body) });
+  if (!r.ok) {
+    const problem = await r.json().catch(() => ({}));
+    throw Object.assign(new Error(typeof problem.detail === "string" ? problem.detail : "That did not work. Try again."), { status: r.status });
+  }
+  return r;
+}
+
+let about = { ready: true }, chats = [], current = null, turns = [];
+const live = new Map();   // chat id -> the turn that is being answered now
+const drafts = new Map(); // chat id -> unsent text
+
+/* ---------- light formatting of replies ---------- */
+// ** is also "to the power of" in maths, so bold needs a space or line edge before it.
+function inline(node, text) {
+  const pattern = /`([^`\n]+)`|(?<![^\s("'])\*\*(?=\S)([^\n]+?)(?<=\S)\*\*(?![\w(*])/g;
+  let at = 0;
+  for (const m of text.matchAll(pattern)) {
+    node.append(text.slice(at, m.index), m[1] != null ? el("code", { textContent: m[1] }) : el("strong", { textContent: m[2] }));
+    at = m.index + m[0].length;
+  }
+  node.append(text.slice(at));
+  return node;
+}
+function words(text) {
+  const out = el("div", { className: "words" }), lines = text.replace(/\r/g, "").split("\n");
+  const BLOCK = /^\s*(```|#{1,6}\s|[-*•]\s|\d+[.)]\s|\|.*\|\s*$)/;
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    let m;
+    if (!line.trim()) { i++; continue; }
+    if (/^\s*```/.test(line)) {
+      const code = [];
+      while (++i < lines.length && !/^\s*```/.test(lines[i])) code.push(lines[i]);
+      i++; out.append(el("pre", {}, el("code", { textContent: code.join("\n") })));
+    } else if ((m = line.match(/^\s*#{1,6}\s+(.*)/))) {
+      out.append(inline(el("h3"), m[1].replace(/\*\*/g, ""))); i++;
+    } else if (/^\s*\|.*\|\s*$/.test(line)) {
+      const table = el("table");
+      for (let head = true; i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i]); i++) {
+        const cells = lines[i].trim().slice(1, -1).split("|").map(c => c.trim());
+        if (cells.every(c => /^:?-+:?$/.test(c))) continue;
+        table.append(el("tr", {}, ...cells.map(c => inline(el(head ? "th" : "td"), c)))); head = false;
+      }
+      out.append(el("div", { className: "table" }, table));
+    } else if ((m = line.match(/^\s*([-*•]|\d+[.)])\s+/))) {
+      const numbered = /\d/.test(m[1]), list = el(numbered ? "ol" : "ul");
+      if (numbered) list.start = parseInt(m[1]);
+      const item = numbered ? /^\s*\d+[.)]\s+(.*)/ : /^\s*[-*•]\s+(.*)/;
+      while (i < lines.length) {
+        const hit = lines[i].match(item);
+        if (hit) list.append(inline(el("li"), hit[1]));
+        else if (/^\s{2,}\S/.test(lines[i])) { list.lastChild.append(el("br")); inline(list.lastChild, lines[i].trim().replace(/^[-*•]\s+/, "• ")); }
+        else if (!lines[i].trim() && item.test(lines[i + 1] || "")) { /* a gap inside one list */ }
+        else break;
+        i++;
+      }
+      out.append(list);
+    } else {
+      const p = el("p"); let first = true;
+      while (i < lines.length && lines[i].trim() && (first || !BLOCK.test(lines[i]))) {
+        if (!first) p.append(el("br"));
+        inline(p, lines[i].trim()); first = false; i++;
+      }
+      out.append(p);
+    }
+  }
+  return out;
+}
+
+/* ---------- the tool log ---------- */
+function show(value) {
+  if (Array.isArray(value)) return value.map(show).join("; ");
+  if (value && typeof value === "object") return Object.entries(value).map(([k, v]) => `${k} = ${v && typeof v === "object" ? "(" + show(v) + ")" : v}`).join(", ");
+  return String(value);
+}
+function toolLog(turn, open) {
+  const n = turn.calls.length;
+  if (!n) return turn.state === "done" ? el("p", { className: "unlogged", textContent: "No tool was used for this reply, so check any number in it." }) : null;
+  const kind = /passed/.test(turn.status) ? "ok" : /FAILED/.test(turn.status) ? "bad" : "none";
+  const box = el("details", { className: "log", open }, el("summary", {}, icon("arrow"),
+    el("span", { className: "count", textContent: n === 1 ? "1 tool call" : n + " tool calls" }),
+    el("span", { className: kind, textContent: turn.status.replace("FAILED", "failed") })),
+    el("ol", {}, ...turn.calls.map(c => {
+      const out = c.output && typeof c.output === "object" && "result" in c.output ? c.output.result : c.output;
+      return el("li", {}, el("b", { textContent: c.tool }), el("dl", {},
+        el("dt", { textContent: "Inputs" }), el("dd", { textContent: show(c.inputs) }),
+        el("dt", { textContent: "Result" }), el("dd", { textContent: show(out) })));
+    })));
+  box.querySelector("summary").onclick = () => { turn.open = !box.open; };
+  return box;
+}
+
+/* ---------- drawing ---------- */
+function drawTurn(turn, last) {
+  const reply = el("div", { className: "reply" }, toolLog(turn, turn.open ?? turn.state === "running"));
+  if (turn.state === "error") {
+    reply.append(el("p", { className: "failed", textContent: "The tutor could not reply. " + turn.reply }));
+    if (last) reply.append(el("button", { className: "next", textContent: "Try again", onclick: () => send(turn.question) }));
+  } else {
+    if (turn.reply) reply.append(words(turn.reply));
+    if (turn.state === "running" && (turn.doing || !turn.reply))
+      reply.append(el("div", { className: "waiting", textContent: turn.doing ? `Running ${turn.doing}` : "Thinking" }));
+    if (last && turn.state === "done" && !/full solution/i.test(turn.question))
+      reply.append(el("button", { className: "next", textContent: "Show the full solution", onclick: () => send("Show me the full solution.") }));
+  }
+  return el("article", {}, el("div", { className: "asked", textContent: turn.question }), reply);
+}
+function draw(jump) {
+  const box = $("scroll"), stick = jump || box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+  $("hello").hidden = turns.length > 0; $("turns").hidden = !turns.length;
+  $("turns").replaceChildren(...turns.map((t, i) => drawTurn(t, i === turns.length - 1)));
+  if (stick) box.scrollTop = turns.length ? box.scrollHeight : 0;
+  const chat = chats.find(c => c.id === current);
+  $("title").textContent = chat ? chat.title : "New chat";
+  document.title = chat ? chat.title + " | FM tutor" : "FM tutor";
+  ready();
+}
+let queued = false;
+function drawLast() {   // while a reply streams, redraw only the last turn, once a frame
+  if (queued) return;
+  queued = true;
+  requestAnimationFrame(() => {
+    queued = false;
+    if (!turns.length) return;
+    const box = $("scroll"), stick = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+    $("turns").lastChild?.replaceWith(drawTurn(turns.at(-1), true));
+    if (stick) box.scrollTop = box.scrollHeight;
+  });
+}
+function ready() {
+  $("send").disabled = !about.ready || !$("text").value.trim() || turns.at(-1)?.state === "running";
+}
+function note(text) { $("note").textContent = text || ""; $("note").hidden = !text; }
+function fit() { const t = $("text"); t.style.height = "auto"; t.style.height = t.scrollHeight + "px"; }
+
+/* ---------- the list of chats ---------- */
+function group(seconds) {
+  const day = new Date(seconds * 1000), today = new Date();
+  const days = Math.round((new Date(today.toDateString()) - new Date(day.toDateString())) / 864e5);
+  if (days <= 0) return "Today";
+  if (days === 1) return "Yesterday";
+  if (days < 7) return "Last 7 days";
+  return day.toLocaleDateString(undefined, { month: "long", year: "numeric" });
+}
+function drawList() {
+  const wanted = $("find").value.trim().toLowerCase(), out = [];
+  let heading = "";
+  for (const chat of chats.filter(c => c.title.toLowerCase().includes(wanted))) {
+    const g = group(chat.updated);
+    if (g !== heading) out.push(el("h2", { textContent: heading = g }));
+    out.push(row(chat));
+  }
+  if (!out.length) out.push(el("p", { textContent: chats.length ? "No chat title matches." : "Your chats will be listed here." }));
+  $("list").replaceChildren(...out);
+}
+function row(chat) {
+  const line = el("div", { className: "row" + (chat.id === current ? " on" : "") });
+  const open = el("button", { className: "open", textContent: chat.title, title: chat.title, onclick: () => openChat(chat.id) });
+  if (chat.id === current) open.setAttribute("aria-current", "true");
+  const edit = el("button", { className: "icon", title: "Rename", onclick: rename }, icon("edit"));
+  const bin = el("button", { className: "icon", title: "Delete", onclick: remove }, icon("bin"));
+  edit.setAttribute("aria-label", "Rename " + chat.title); bin.setAttribute("aria-label", "Delete " + chat.title);
+  line.append(open, el("div", { className: "tools" }, edit, bin));
+  function rename() {
+    const input = el("input", { value: chat.title, maxLength: 120 });
+    input.setAttribute("aria-label", "Chat title");
+    let done = false;
+    const finish = async save => {
+      if (done) return; done = true;
+      const title = input.value.trim();
+      if (save && title && title !== chat.title) {
+        try { await api("/api/chats/" + chat.id, "PATCH", { title }); chat.title = title; } catch (e) { note(e.message); }
+      }
+      drawList(); if (chat.id === current) $("title").textContent = chat.title;
+    };
+    input.onkeydown = e => { if (e.key === "Enter") finish(true); if (e.key === "Escape") finish(false); };
+    input.onblur = () => finish(true);
+    line.replaceChildren(input); input.select();
+  }
+  function remove() {
+    const yes = el("button", { className: "yes", textContent: "Delete", onclick: async () => {
+      try {
+        await api("/api/chats/" + chat.id, "DELETE");
+        chats = chats.filter(c => c !== chat);
+        if (chat.id === current) newChat(); else drawList();
+      } catch (e) { note(e.message); drawList(); }
+    } });
+    const no = el("button", { textContent: "Keep", onclick: drawList });
+    line.replaceChildren(el("div", { className: "sure" }, el("span", { textContent: "Delete this chat?" }), yes, no));
+    no.focus();
+  }
+  return line;
+}
+async function loadList() { chats = await (await api("/api/chats")).json(); drawList(); }
+
+/* ---------- moving between chats ---------- */
+function leave() { drafts.set(current, $("text").value); note(); document.body.classList.remove("menu"); }
+function arrive() { $("text").value = drafts.get(current) || ""; fit(); drawList(); }
+function newChat() {
+  leave(); current = null; turns = [];
+  history.replaceState(null, "", "/"); arrive(); draw(true); $("text").focus();
+}
+async function openChat(id) {
+  leave();
+  try {
+    const chat = await (await api("/api/chats/" + id)).json();
+    current = id; turns = chat.turns;
+    if (live.has(id)) turns[turns.length - 1] = live.get(id);
+    else if (turns.at(-1)?.state === "running") setTimeout(() => current === id && !live.has(id) && openChat(id), 2000);
+    history.replaceState(null, "", "#" + id);
+    arrive(); draw(true);
+  } catch (e) { if (e.status === 404) newChat(); note(e.message); }
+}
+
+/* ---------- asking ---------- */
+async function send(text) {
+  text = text.trim();
+  if (!text || !about.ready || turns.at(-1)?.state === "running") return;
+  note();
+  const id = current || (current = crypto.randomUUID());
+  const before = turns.at(-1);
+  if (before?.state === "error" && before.question === text) turns.pop();
+  const turn = { question: text, reply: "", calls: [], status: "", state: "running" };
+  turns.push(turn); live.set(id, turn);
+  const redraw = () => { if (current === id) drawLast(); };
+  history.replaceState(null, "", "#" + id);
+  draw(true);
+  try {
+    const r = await api(`/api/chats/${id}/ask`, "POST", { text });
+    loadList().then(() => current === id && draw());
+    const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
+    let rest = "";
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      const lines = (rest + value).split("\n"); rest = lines.pop();
+      for (const line of lines) {
+        const e = JSON.parse(line);
+        if (e.type === "text") { turn.reply += e.text; turn.doing = ""; }
+        else if (e.type === "tool_start") turn.doing = e.tool;
+        else if (e.type === "tool") { turn.calls.push(e.call); turn.doing = ""; }
+        else if (e.type === "done") Object.assign(turn, e.turn, { doing: "" });
+        redraw();
+      }
+    }
+    if (turn.state === "running") throw new Error("The connection to the app was lost.");
+  } catch (e) {
+    if (e instanceof TypeError) e = new Error("The app is not answering. Check that chat.py is still running.");
+    Object.assign(turn, { state: "error", reply: e.message, doing: "" });
+    redraw();
+  }
+  live.delete(id);
+  if (current === id) ready();
+}
+
+$("ask").onsubmit = e => {
+  e.preventDefault();
+  if ($("send").disabled) return;
+  const text = $("text").value; $("text").value = ""; fit(); send(text);
+};
+$("text").oninput = () => { fit(); ready(); };
+$("text").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("ask").requestSubmit(); } };
+$("new").onclick = newChat;
+$("find").oninput = drawList;
+$("menu").onclick = () => document.body.classList.toggle("menu");
+$("shade").onclick = () => document.body.classList.remove("menu");
+document.addEventListener("keydown", e => { if (e.key === "Escape") document.body.classList.remove("menu"); });
+
+(async () => {
+  try {
+    about = await (await api("/api/about")).json();
+    $("model").textContent = about.model; $("warn").hidden = about.ready;
+    $("scope").textContent = `Ask about ${about.subject}. You get a hint first, and the full solution when you ask for it. Every calculation is shown with the reply.`;
+    $("samples").replaceChildren(...about.samples.map(s => el("button", { onclick: () => { $("text").value = s.text; fit(); ready(); $("text").focus(); } },
+      el("b", { textContent: s.label }), el("span", { textContent: s.text }))));
+    await loadList();
+    if (location.hash.length > 1) await openChat(location.hash.slice(1)); else $("text").focus();
+  } catch (e) { note("The app is not answering. Check that chat.py is still running."); }
+})();
+</script>
+</body>
+</html>

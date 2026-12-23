@@ -1,0 +1,300 @@
+"""General maths tools: one small set that serves any syllabus.
+
+The agent writes the equation. These tools solve it. There is no separate
+"quadratic tool" or "simultaneous equations tool".
+
+Expressions are read by a restricted parser. Only numbers, named unknowns,
++ - * / ** and the functions in FUNCTIONS are allowed, so text written by a
+model is never executed as code.
+"""
+import ast
+import math
+import operator
+from typing import Dict, List, Optional
+
+
+def _a(n, i):
+    return n if abs(i) < 1e-12 else (1 - (1 + i) ** (-n)) / i
+
+
+def _s(n, i):
+    return n if abs(i) < 1e-12 else ((1 + i) ** n - 1) / i
+
+
+FUNCTIONS = {"a": _a, "s": _s, "exp": math.exp, "ln": math.log, "sqrt": math.sqrt}
+OPERATORS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
+             ast.Div: operator.truediv, ast.Pow: operator.pow}
+
+
+def _check(node, names):
+    if isinstance(node, ast.Constant):
+        if type(node.value) not in (int, float):
+            raise ValueError("only numbers are allowed")
+    elif isinstance(node, ast.Name):
+        if node.id not in names:
+            raise ValueError(f"unknown name '{node.id}'")
+    elif isinstance(node, ast.BinOp) and type(node.op) in OPERATORS:
+        _check(node.left, names)
+        _check(node.right, names)
+    elif isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.USub, ast.UAdd)):
+        _check(node.operand, names)
+    elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name) \
+            and node.func.id in FUNCTIONS and not node.keywords:
+        for arg in node.args:
+            _check(arg, names)
+    else:
+        raise ValueError("only numbers, unknowns, + - * / ** and "
+                         f"{', '.join(FUNCTIONS)} are allowed")
+
+
+def _value(node, values):
+    if isinstance(node, ast.Constant):
+        return float(node.value)
+    if isinstance(node, ast.Name):
+        return values[node.id]
+    if isinstance(node, ast.BinOp):
+        return OPERATORS[type(node.op)](_value(node.left, values), _value(node.right, values))
+    if isinstance(node, ast.UnaryOp):
+        v = _value(node.operand, values)
+        return -v if isinstance(node.op, ast.USub) else v
+    return FUNCTIONS[node.func.id](*[_value(arg, values) for arg in node.args])
+
+
+def _parse(text, names):
+    if len(text) > 500:
+        raise ValueError("expression is too long")
+    tree = ast.parse(text.strip().replace("^", "**"), mode="eval").body
+    _check(tree, names)
+
+    def f(values):
+        try:
+            v = _value(tree, values)
+        except (ZeroDivisionError, OverflowError, ValueError):
+            return None
+        return v if isinstance(v, float) and math.isfinite(v) else None
+    return f
+
+
+def _equation(text, names):
+    if text.count("=") != 1:
+        raise ValueError(f"write exactly one '=' in: {text}")
+    left, right = (_parse(side, names) for side in text.split("="))
+
+    def gap(values):
+        l, r = left(values), right(values)
+        return None if l is None or r is None else l - r
+
+    def scale(values):
+        return max(1.0, abs(left(values) or 0), abs(right(values) or 0))
+    return gap, scale
+
+
+def _roots_one(gap, scale, name, lo, hi, points=4000):
+    def f(x):
+        return gap({name: x})
+    xs = [lo + (hi - lo) * k / points for k in range(points + 1)]
+    ys = [f(x) for x in xs]
+    found = [x for x, y in zip(xs, ys) if y == 0]
+    for x0, x1, y0, y1 in zip(xs, xs[1:], ys, ys[1:]):
+        if y0 is None or y1 is None or y0 * y1 >= 0:
+            continue
+        for _ in range(200):
+            mid = (x0 + x1) / 2
+            ym = f(mid)
+            if ym is None:
+                break
+            if y0 * ym <= 0:
+                x1 = mid
+            else:
+                x0, y0 = mid, ym
+        found.append((x0 + x1) / 2)
+    # A repeated root touches zero without crossing it.
+    for k in range(1, points):
+        y0, y1, y2 = ys[k - 1:k + 2]
+        if None in (y0, y1, y2) or not (abs(y1) <= abs(y0) and abs(y1) <= abs(y2)):
+            continue
+        if y0 * y1 <= 0 or y1 * y2 <= 0:
+            continue
+        x0, x1 = xs[k - 1], xs[k + 1]
+        for _ in range(200):
+            m0, m1 = x0 + (x1 - x0) / 3, x1 - (x1 - x0) / 3
+            f0, f1 = f(m0), f(m1)
+            if f0 is None or f1 is None:
+                break
+            if abs(f0) < abs(f1):
+                x1 = m1
+            else:
+                x0 = m0
+        found.append((x0 + x1) / 2)
+    return [{name: x} for x in found]
+
+
+def _linear_solve(matrix, rhs):
+    n = len(rhs)
+    m = [row[:] + [b] for row, b in zip(matrix, rhs)]
+    for c in range(n):
+        p = max(range(c, n), key=lambda r: abs(m[r][c]))
+        if abs(m[p][c]) < 1e-14:
+            return None
+        m[c], m[p] = m[p], m[c]
+        for r in range(n):
+            if r != c:
+                k = m[r][c] / m[c][c]
+                m[r] = [x - k * y for x, y in zip(m[r], m[c])]
+    return [m[r][n] / m[r][r] for r in range(n)]
+
+
+def _roots_many(gaps, names, lower, upper):
+    starts = [0.5, 0.1, 0.9, 0.02, 0.3, 0.7]
+    combos = [[s] * len(names) for s in starts]
+    combos += [[starts[(j + k) % 6] for k in range(len(names))] for j in range(6)]
+    found = []
+    for combo in combos:
+        x = [lo + (hi - lo) * c for lo, hi, c in zip(lower, upper, combo)]
+        for _ in range(60):
+            y = [g(dict(zip(names, x))) for g in gaps]
+            if None in y:
+                break
+            jac = [[0.0] * len(names) for _ in gaps]
+            bad = False
+            for k in range(len(names)):
+                h = 1e-6 * max(abs(x[k]), 1e-3)
+                up, dn = x[:], x[:]
+                up[k] += h
+                dn[k] -= h
+                for r, g in enumerate(gaps):
+                    u, d = g(dict(zip(names, up))), g(dict(zip(names, dn)))
+                    if u is None or d is None:
+                        bad = True
+                        break
+                    jac[r][k] = (u - d) / (2 * h)
+                if bad:
+                    break
+            step = None if bad else _linear_solve(jac, y)
+            if step is None:
+                break
+            x = [v - s for v, s in zip(x, step)]
+            if all(abs(s) <= 1e-12 * max(1, abs(v)) for s, v in zip(step, x)):
+                break
+        found.append(dict(zip(names, x)))
+    return found
+
+
+def solve_equations(equations: List[str], unknowns: List[str],
+                    lower: List[float], upper: List[float]) -> dict:
+    """Solve one equation, or several simultaneous equations, for the unknowns.
+
+    Use this when no subject tool fits: a quadratic in v, two unknown payments,
+    the yield on irregular cash flows, and so on. Write the equations yourself.
+
+    equations: e.g. ["100*(1+i)**(-5) + 200*(1+i)**(-10) = 180"]
+        or ["X*a(10,0.06) + Y*a(20,0.06) = 10000", "Y = 2*X"]
+    unknowns: names used in the equations, e.g. ["i"] or ["X", "Y"]
+    lower, upper: the sensible range for each unknown, in the same order.
+        For an interest rate use decimals, e.g. lower [0.0001], upper [1].
+    Allowed: numbers, + - * / **, a(n,i), s(n,i), exp, ln, sqrt.
+
+    Every solution returned has been substituted back into every equation.
+    One unknown: the whole range is searched. Several unknowns: solutions are
+    searched for from several starting points, so check whether others exist.
+    """
+    try:
+        n = len(unknowns)
+        if not n or not len(equations) == len(lower) == len(upper) == n:
+            return {"error": "Give the same number of equations, unknowns, lower and upper values."}
+        if any(not u.isidentifier() or u in FUNCTIONS for u in unknowns) or len(set(unknowns)) != n:
+            return {"error": "Unknowns need distinct simple names that are not a, s, exp, ln or sqrt."}
+        if any(lo >= hi for lo, hi in zip(lower, upper)):
+            return {"error": "Each lower value must be below its upper value."}
+        pairs = [_equation(e, set(unknowns)) for e in equations]
+    except (ValueError, SyntaxError) as e:
+        return {"error": f"Could not read the equation: {e}"}
+
+    if n == 1:
+        raw = _roots_one(*pairs[0], unknowns[0], lower[0], upper[0])
+    else:
+        raw = _roots_many([g for g, _ in pairs], unknowns, lower, upper)
+
+    solutions = []
+    for r in raw:
+        if any(not lo <= r[u] <= hi for u, lo, hi in zip(unknowns, lower, upper)):
+            continue
+        gaps = [g(r) for g, _ in pairs]
+        if any(g is None or abs(g) > 1e-7 * sc(r) for g, (_, sc) in zip(gaps, pairs)):
+            continue
+        if any(all(abs(r[u] - q[u]) <= 1e-6 * max(1e-3, abs(r[u])) for u in unknowns) for q in solutions):
+            continue
+        solutions.append(r)
+    solutions.sort(key=lambda r: [r[u] for u in unknowns])
+    if not solutions:
+        return {"error": "No solution found in the range given. Check the equation and the range."}
+    return {"result": {"solutions": [{u: round(v, 8) for u, v in r.items()} for r in solutions],
+                       "how_many": len(solutions),
+                       "check": "each solution was substituted back and satisfies every equation"}}
+
+
+def evaluate(expression: str, values: Optional[Dict[str, float]] = None) -> dict:
+    """Work out one expression, e.g. "1000*a(10,0.05)*(1.05)**(-5)".
+
+    values: numbers for any names used, e.g. {"i": 0.05}.
+    Allowed: numbers, + - * / **, a(n,i), s(n,i), exp, ln, sqrt.
+    """
+    values = {k: float(v) for k, v in (values or {}).items()}
+    try:
+        v = _parse(expression, set(values))(values)
+    except (ValueError, SyntaxError) as e:
+        return {"error": f"Could not read the expression: {e}"}
+    return {"error": "The expression has no real value."} if v is None else {"result": {"value": round(v, 8)}}
+
+
+def calculus(expression: str, variable: str, operation: str, at: Optional[float] = None,
+             lower: Optional[float] = None, upper: Optional[float] = None) -> dict:
+    """Numerical derivative at a point, or integral over a range.
+
+    operation "derivative" needs at. operation "integral" needs lower and upper.
+    Example, force of interest: calculus("0.04 + 0.01*t", "t", "integral", lower=0, upper=5)
+    """
+    try:
+        f = _parse(expression, {variable})
+    except (ValueError, SyntaxError) as e:
+        return {"error": f"Could not read the expression: {e}"}
+    if operation == "derivative" and at is not None:
+        h = 1e-3 * max(1.0, abs(at)) if abs(at) > 1 else 1e-4
+        ys = [f({variable: at + k * h}) for k in (-2, -1, 1, 2)]
+        if None in ys:
+            return {"error": "The expression has no real value near that point."}
+        return {"result": {"value": round((ys[0] - 8 * ys[1] + 8 * ys[2] - ys[3]) / (12 * h), 6)}}
+    if operation == "integral" and lower is not None and upper is not None:
+        n = 2000
+        h = (upper - lower) / n
+        ys = [f({variable: lower + k * h}) for k in range(n + 1)]
+        if None in ys:
+            return {"error": "The expression has no real value somewhere in that range."}
+        total = ys[0] + ys[-1] + 4 * sum(ys[1:-1:2]) + 2 * sum(ys[2:-1:2])
+        return {"result": {"value": round(total * h / 3, 8)}}
+    return {"error": 'Use "derivative" with at, or "integral" with lower and upper.'}
+
+
+def scan(expression: str, variable: str, start: int, stop: int, find: str = "minimum",
+         target: Optional[float] = None) -> dict:
+    """Try every whole number from start to stop.
+
+    find: "minimum", "maximum", or "first_at_least" (needs target).
+    Example, payments needed: scan("100*a(n,0.05)", "n", 1, 60, "first_at_least", 1000)
+    """
+    if stop < start or stop - start > 5000:
+        return {"error": "Use a range of at most 5,000 whole numbers, with stop not below start."}
+    if find not in ("minimum", "maximum", "first_at_least") or (find == "first_at_least" and target is None):
+        return {"error": 'find must be "minimum", "maximum", or "first_at_least" with a target.'}
+    try:
+        f = _parse(expression, {variable})
+    except (ValueError, SyntaxError) as e:
+        return {"error": f"Could not read the expression: {e}"}
+    cases = [(k, f({variable: float(k)})) for k in range(start, stop + 1)]
+    cases = [(k, v) for k, v in cases if v is not None]
+    if find == "first_at_least":
+        cases = [(k, v) for k, v in cases if v >= target][:1]
+    if not cases:
+        return {"error": "No case in the range meets the condition."}
+    k, v = (max if find == "maximum" else min)(cases, key=lambda c: c[1])
+    return {"result": {variable: k, "value": round(v, 8)}}
