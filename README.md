@@ -64,7 +64,7 @@ This opens http://127.0.0.1:8010 on your own computer.
   with no memory of the others.
 - Every chat is saved. Open, rename, search or delete it from the list on the left. Chats are kept in
   `.fm-tutor/chats.db` in your home folder. To move the file, add `FM_CHATS_DB=path` to `.env`.
-- There is no sign-in. It answers only on your computer, so do not put it on a public server as it is.
+- `chat.py` has no sign-in. It answers only on your computer, so do not put it on a public server. Use `app.py` for that.
 
 For one question without the page:
 
@@ -98,6 +98,14 @@ The model writes the equation and `solve_equations` solves it:
 Each solution is substituted back into the equation, and the tool log names the method. Text from the model is read by a
 restricted parser and never run as code.
 
+## On Vercel
+
+`app.py` serves the same page, and each visitor enters their own Google API key. No environment variables are needed.
+
+- The key stays in the visitor's browser tab. It passes through the server to Google with each question and is not saved.
+- Visitors see only the chats made with their own key.
+- Chats are temporary: they can disappear at any time.
+
 ## The app in four stages
 
 This version runs in the terminal. Each stage adds one thing, so you can see what it changes in the log.
@@ -128,6 +136,7 @@ The maths tools, the tutor rules and the log stay as they are.
 ## Main files
 
 - `Notebooks/`: the six notebooks
+- `app.py`: the chat page for Vercel, where visitors bring their own key
 - `chat.py`, `static/`: the chat page, its fonts, its colours (at the top of `static/index.html`) and KaTeX
 - `team.py`, `sections/`: the lead, the five section agents and their tools
 - `maths_tools.py`, `algebra.py`: the equation solver and other general maths tools

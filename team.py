@@ -96,9 +96,9 @@ SECTIONS = [
 ]
 
 
-def default_model(setting="FM_MODEL"):
+def default_model(setting="FM_MODEL", api_key=None):
     from agno.models.google import Gemini
-    return Gemini(id=os.getenv(setting) or os.getenv("FM_MODEL") or "gemini-3.8-flash")
+    return Gemini(id=os.getenv(setting) or os.getenv("FM_MODEL") or "gemini-3.8-flash", api_key=api_key)
 
 
 def make_specialist(section, model=None, log=None, extra_rules=()):

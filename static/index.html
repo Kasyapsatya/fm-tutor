@@ -61,6 +61,14 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .row .sure button:hover { background: var(--navy-700); }
 .row .sure .yes { color: #fda4af; font-weight: 500; }
 
+/* The visitor's own key, at the foot of the chat list */
+#key { flex: none; display: grid; gap: 8px; padding: 16px; border-top: 1px solid var(--line); color: var(--bright); font-size: 14px; }
+#key input { width: 100%; height: 40px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--navy-900); }
+#key button, #forget { height: 40px; border: 1px solid var(--line-strong); border-radius: 10px; font-size: 14px; color: var(--bright); }
+#key button:hover, #forget:hover { background: var(--navy-800); }
+#key p { margin: 0; font-size: 13px; line-height: 1.5; color: var(--quiet); } #key a { color: var(--gold-300); }
+#forget { flex: none; margin: 16px; }
+
 /* Conversation */
 main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 header { height: 60px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 24px; border-bottom: 1px solid var(--line); }
@@ -146,6 +154,13 @@ header h1 { flex: 1; min-width: 0; margin: 0; font: 500 15px/1.4 var(--sans); co
   <button id="new"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New chat</button>
   <input id="find" type="search" placeholder="Search chat titles" aria-label="Search chat titles">
   <div id="list"></div>
+  <form id="key" hidden>
+    <label for="mykey">Your Google API key</label>
+    <input id="mykey" type="password" autocomplete="off" required pattern="[!-~]{20,200}" title="At least 20 characters, with no spaces">
+    <button>Use this key</button>
+    <p>Get one at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>. It stays in this browser tab, goes through this site's server to Google with your questions, and is not saved on the server.</p>
+  </form>
+  <button id="forget" hidden>Remove API key</button>
 </nav>
 <div id="shade"></div>
 <main>
@@ -190,7 +205,8 @@ function icon(name) {
   return svg;
 }
 async function api(path, method = "GET", body) {
-  const r = await fetch(path, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body && JSON.stringify(body) });
+  const headers = { ...(body && { "Content-Type": "application/json" }), ...(key && { "X-Google-Key": key }) };
+  const r = await fetch(path, { method, headers, body: body && JSON.stringify(body) });
   if (!r.ok) {
     const problem = await r.json().catch(() => ({}));
     throw Object.assign(new Error(typeof problem.detail === "string" ? problem.detail : "That did not work. Try again."), { status: r.status });
@@ -198,6 +214,7 @@ async function api(path, method = "GET", body) {
   return r;
 }
 
+let key = sessionStorage.getItem("google-key") || "";  // only for a server where visitors bring their own
 let about = { ready: true }, chats = [], current = null, turns = [];
 const live = new Map();   // chat id -> the turn that is being answered now
 const drafts = new Map(); // chat id -> unsent text
@@ -453,6 +470,22 @@ async function openChat(id) {
   } catch (e) { if (e.status === 404) newChat(); note(e.message); }
 }
 
+/* ---------- the visitor's own key ---------- */
+function showKey() { about.ready = !!key; $("key").hidden = !!key; $("forget").hidden = !key; ready();
+  $("text").placeholder = key ? "Ask a question, or paste your working" : "Add your Google API key in the sidebar first";
+  document.body.classList.toggle("menu", !key);  // on a phone the sidebar is hidden until it is needed
+}
+$("key").onsubmit = async e => {
+  e.preventDefault();
+  key = $("mykey").value; $("mykey").value = ""; sessionStorage.setItem("google-key", key);
+  showKey(); $("text").focus();
+  try { await loadList(); } catch (e) { note(e.message); }
+};
+$("forget").onclick = () => {
+  key = ""; sessionStorage.removeItem("google-key");
+  chats = []; newChat(); drafts.clear(); showKey(); $("mykey").focus();
+};
+
 /* ---------- asking ---------- */
 async function send(text) {
   text = text.trim();
@@ -511,10 +544,11 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") document.bod
 (async () => {
   try {
     about = await (await api("/api/about")).json();
-    $("model").textContent = about.model; $("warn").hidden = about.ready;
+    $("model").textContent = about.model; if (about.own_keys) showKey(); else { key = ""; $("warn").hidden = about.ready; }
     $("scope").textContent = `Ask about ${about.subject}. A lead agent passes your question to one of ${about.agents.length} section agents. You get a hint first, and the full solution when you ask for it. Every calculation is shown with the reply.`;
     $("samples").replaceChildren(...about.samples.map(s => el("button", { onclick: () => { $("text").value = s.text; fit(); ready(); $("text").focus(); } },
       el("b", { textContent: s.label }), el("span", { textContent: s.text }))));
+    if (about.own_keys && !key) { $("mykey").focus(); return; }
     await loadList();
     if (location.hash.length > 1) await openChat(location.hash.slice(1)); else $("text").focus();
   } catch (e) { note("The app is not answering. Check that chat.py is still running."); }
