@@ -3,8 +3,6 @@ import json
 import os
 import re
 import sqlite3
-import subprocess
-import sys
 import threading
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -168,24 +166,41 @@ def test_only_this_computer(tmp_path, stand_in):
     assert page.get("/").status_code == 200
 
 
-def test_shared_password_guards_every_page_on_any_host(tmp_path, stand_in):
-    page = TestClient(make_app(tmp_path / "c.db", stand_in.model, password="pä:ss"), base_url="https://demo.example")
-    chat = f"/api/chats/{uuid.uuid4()}"
-    for method, path in [("GET", "/"), ("GET", "/static/index.html"), ("GET", "/api/about"), ("GET", "/api/chats"),
-                         ("POST", f"{chat}/ask"), ("PATCH", chat), ("DELETE", chat)]:
-        for auth in (None, ("demo", "wrong"), ("demo", ""), ("other", "pä:ss")):
-            r = page.request(method, path, auth=auth)
-            assert r.status_code == 401 and r.headers["www-authenticate"].startswith("Basic")
-    page.auth = ("demo", "pä:ss")
-    assert page.get("/").status_code == page.get("/static/index.html").status_code == 200
+def test_visitors_bring_a_key_and_see_only_their_own_chats(tmp_path, stand_in):
+    app = make_app(tmp_path / "c.db", stand_in.model, own_keys=True)
+    nobody, ann, ben = [TestClient(app, base_url="https://demo.example", headers=h) for h in (
+        {}, {"X-Google-Key": "a" * 39}, {"X-Google-Key": "b" * 39})]
+    chat = str(uuid.uuid4())
+    assert ask(ann, chat, "ann's question")[-1]["turn"]["state"] == "done"
+    path, title, question = f"/api/chats/{chat}", {"title": "changed"}, {"text": "hello"}
+
+    assert nobody.get("/").status_code == nobody.get("/api/about").status_code == 200
+    for r in (nobody.get("/api/chats"), nobody.get(path), nobody.post(path + "/ask", json=question),
+              nobody.patch(path, json=title), nobody.delete(path)):
+        assert r.status_code == 401
+    assert ben.get("/api/chats").json() == []
+    assert ben.get(path).status_code == ben.post(path + "/ask", json=question).status_code == 404
+    ben.patch(path, json=title)
+    ben.delete(path)
+    assert [c["title"] for c in ann.get("/api/chats").json()] == ["ann's question"]
+    assert len(ann.get(path).json()["turns"]) == 1
+    ann.delete(path)
+    assert ann.get("/api/chats").json() == []
+
+
+def test_the_visitors_key_reaches_every_model_and_is_not_stored(tmp_path, stand_in, monkeypatch):
+    used, key = [], "visitor-key-" + "k" * 27
+    monkeypatch.setenv("GOOGLE_API_KEY", "the-server's-own-key")
+
+    def model(setting="FM_MODEL", api_key=None):
+        used.append((setting, api_key))
+        return stand_in.model()
+    monkeypatch.setattr("chat.default_model", model)
+    monkeypatch.setattr("team.default_model", lambda *a: pytest.fail("the server's key would be used"))
+    page = TestClient(make_app(tmp_path / "c.db", own_keys=True), headers={"X-Google-Key": key})
     assert ask(page, uuid.uuid4(), "a question")[-1]["turn"]["state"] == "done"
-
-
-def test_vercel_app_will_not_start_without_a_password():
-    for env in ({}, {"FM_PASSWORD": ""}):
-        env = {k: v for k, v in os.environ.items() if k != "FM_PASSWORD"} | env
-        r = subprocess.run([sys.executable, "-c", "import app"], env=env, capture_output=True, text=True)
-        assert r.returncode and "Set FM_PASSWORD" in r.stderr
+    assert {k for _, k in used} == {key} and {s for s, _ in used} == {"FM_MODEL", "FM_LEAD_MODEL"}
+    assert not any(key.encode() in f.read_bytes() for f in tmp_path.iterdir())
 
 
 def test_chat_from_before_the_team_still_opens_and_is_remembered(tmp_path, stand_in):
@@ -208,7 +223,7 @@ def test_chat_from_before_the_team_still_opens_and_is_remembered(tmp_path, stand
 def test_the_page_can_draw_formulas_without_the_internet(tmp_path, stand_in):
     page = client(tmp_path / "c.db", stand_in)
     html, css = page.get("/").text, page.get("/static/katex/katex.min.css").text
-    assert not re.findall(r'(?:src|href)="https?:', html)
+    assert not re.findall(r'(?<!<a )(?:src|href)="https?:', html)  # a link loads nothing until it is clicked
     for file in re.findall(r"url\(([^)]*)\)", css) + ["katex.min.js"]:
         assert page.get("/static/katex/" + file).status_code == 200, file
 

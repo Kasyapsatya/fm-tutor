@@ -98,15 +98,13 @@ The model writes the equation and `solve_equations` solves it:
 Each solution is substituted back into the equation, and the tool log names the method. Text from the model is read by a
 restricted parser and never run as code.
 
-## Private demo on Vercel
+## On Vercel
 
-`app.py` serves the same page behind one shared password. In the Vercel project, set these environment variables:
+`app.py` serves the same page, and each visitor enters their own Google API key. No environment variables are needed.
 
-    GOOGLE_API_KEY=your-key
-    FM_PASSWORD=a long random password
-
-Sign in with the user name `demo` and that password. Everyone who signs in shares one chat list, and chats are temporary:
-they can disappear at any time. Set a spending limit on the key.
+- The key stays in the visitor's browser tab. It passes through the server to Google with each question and is not saved.
+- Visitors see only the chats made with their own key.
+- Chats are temporary: they can disappear at any time.
 
 ## The app in four stages
 
@@ -138,7 +136,7 @@ The maths tools, the tutor rules and the log stay as they are.
 ## Main files
 
 - `Notebooks/`: the six notebooks
-- `app.py`: the chat page for Vercel, with a password
+- `app.py`: the chat page for Vercel, where visitors bring their own key
 - `chat.py`, `static/`: the chat page, its fonts, its colours (at the top of `static/index.html`) and KaTeX
 - `team.py`, `sections/`: the lead, the five section agents and their tools
 - `maths_tools.py`, `algebra.py`: the equation solver and other general maths tools

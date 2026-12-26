@@ -7,11 +7,10 @@ Chats are kept in one SQLite file, by default .fm-tutor/chats.db in your home fo
 Set FM_CHATS_DB to keep it somewhere else.
 """
 import argparse
-import base64
+import hashlib
 import json
 import os
 import queue
-import secrets
 import sqlite3
 import threading
 import time
@@ -20,18 +19,17 @@ import webbrowser
 from contextlib import closing
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
-from fastapi.responses import FileResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from demo import LOAN, QUESTIONS
-from team import SECTIONS, SUBJECT, make_team
+from team import SECTIONS, SUBJECT, default_model, make_team
 from tutor import Log
 
 HERE = Path(__file__).parent
-LOGIN = "demo"  # the user name that goes with the shared password
 CHAT_RULES = [  # the page draws LaTeX
     "Write every formula, symbol and calculation in LaTeX: $...$ inside a sentence, and $$...$$ on its own line for each "
     "main step. Never put a formula in backticks.",
@@ -68,6 +66,8 @@ class Store:
                 CREATE INDEX IF NOT EXISTS turns_by_chat ON turns (chat_id, id);""")
             if "agent" not in [row["name"] for row in db.execute("PRAGMA table_info(turns)")]:
                 db.execute("ALTER TABLE turns ADD COLUMN agent TEXT NOT NULL DEFAULT ''")
+            if "owner" not in [row["name"] for row in db.execute("PRAGMA table_info(chats)")]:
+                db.execute("ALTER TABLE chats ADD COLUMN owner TEXT NOT NULL DEFAULT ''")
             db.execute("UPDATE turns SET state='error', reply='The app was closed before this reply finished.' "
                        "WHERE state='running'")
             db.commit()
@@ -87,18 +87,22 @@ class Store:
             db.commit()
             return cursor
 
-    def chats(self):
-        return self.read("SELECT * FROM chats ORDER BY updated DESC")
+    def chats(self, owner):
+        return self.read("SELECT * FROM chats WHERE owner=? ORDER BY updated DESC", owner)
+
+    def chat(self, chat_id):
+        return next(iter(self.read("SELECT * FROM chats WHERE id=?", chat_id)), None)
 
     def turns(self, chat_id):
         rows = self.read("SELECT * FROM turns WHERE chat_id=? ORDER BY id", chat_id)
         return [{**row, "calls": json.loads(row["calls"])} for row in rows]
 
-    def start_turn(self, chat_id, question):
+    def start_turn(self, chat_id, question, owner):
         now = time.time()
         title = " ".join(question.split())
         title = title if len(title) <= 60 else title[:60].rsplit(" ", 1)[0] + "..."
-        self.write("INSERT OR IGNORE INTO chats VALUES (?,?,?,?)", chat_id, title, now, now)
+        self.write("INSERT OR IGNORE INTO chats (id, title, created, updated, owner) VALUES (?,?,?,?,?)",
+                   chat_id, title, now, now, owner)
         self.write("UPDATE chats SET updated=? WHERE id=?", now, chat_id)
         last = self.turns(chat_id)[-1:]
         if last and last[0]["state"] == "error" and last[0]["question"] == question:  # trying again
@@ -139,7 +143,8 @@ class Title(BaseModel):
     title: str = Field(min_length=1, max_length=120)
 
 
-def make_app(db_path, new_model=None, ready=True, model_name="", password=None):
+def make_app(db_path, new_model=None, ready=True, model_name="", own_keys=False):
+    """own_keys is for a public server: each visitor sends a Google API key and sees only the chats made with it."""
     from agno.db.base import SessionType
     from agno.db.sqlite import SqliteDb
     Path(db_path).parent.mkdir(parents=True, exist_ok=True)
@@ -147,28 +152,33 @@ def make_app(db_path, new_model=None, ready=True, model_name="", password=None):
     busy, guard = set(), threading.Lock()
 
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-    if password is None:
-        # Only this computer may talk to the page, under its own local name.
+    if not own_keys:  # Only this computer may talk to the page, under its own local name.
         app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
-    else:
-        expected = b"Basic " + base64.b64encode(f"{LOGIN}:{password}".encode())
-
-        @app.middleware("http")
-        async def ask_for_password(request: Request, call_next):
-            if secrets.compare_digest(request.headers.get("authorization", "").encode(), expected):
-                return await call_next(request)
-            return Response("Sign in to use the tutor.", 401,
-                            {"WWW-Authenticate": 'Basic realm="FM tutor", charset="UTF-8"'})
     app.mount("/static", StaticFiles(directory=HERE / "static"))
 
-    def answer(chat_id, turn_id, text, send):
+    def visitor_key(x_google_key: str = Header("")):
+        if own_keys and len(x_google_key) < 20:  # a short made-up key could be shared by strangers
+            raise HTTPException(401, "Enter your Google API key first.")
+        return x_google_key if own_keys else ""
+
+    def visitor(key: str = Depends(visitor_key)):
+        """Who owns a chat. The key itself is never stored."""
+        return hashlib.sha256(key.encode()).hexdigest() if key else ""
+
+    def is_mine(chat_id, owner):
+        found = store.chat(chat_id)
+        return found is not None and found["owner"] == owner
+
+    def answer(chat_id, turn_id, text, send, key):
         """Runs in its own thread, so the reply is saved even if the page is closed."""
         log = Log(show=False, on_call=lambda call: send({"type": "tool", "call": plain(call)}))
         reply, agent, problem, session = "", "", None, f"team-{chat_id}"
         try:
             known = memory.get_session(session, SessionType.TEAM)
             rules = CHAT_RULES + ([] if known else earlier(store.turns(chat_id)))
-            team = make_team(new_model, log=log, db=memory, extra_rules=rules)
+            models = (new_model, None) if new_model or not key else (
+                lambda: default_model(api_key=key), lambda: default_model("FM_LEAD_MODEL", key))
+            team = make_team(*models, log=log, db=memory, extra_rules=rules)
             for event in team.run(text, session_id=session, stream=True, stream_events=True):
                 if event.event == "RunStarted":  # a specialist has the question
                     agent = event.agent_name
@@ -205,31 +215,33 @@ def make_app(db_path, new_model=None, ready=True, model_name="", password=None):
 
     @app.get("/api/about")
     def about():
-        return {"subject": SUBJECT, "agents": [s.title for s in SECTIONS], "model": model_name, "ready": ready, "samples": SAMPLES}
+        return {"subject": SUBJECT, "agents": [s.title for s in SECTIONS], "model": model_name, "ready": ready, "own_keys": own_keys,
+                "samples": SAMPLES}
 
     @app.get("/api/chats")
-    def chats():
-        return store.chats()
+    def chats(owner: str = Depends(visitor)):
+        return store.chats(owner)
 
     @app.get("/api/chats/{chat_id}")
-    def chat(chat_id: str):
-        found = store.read("SELECT * FROM chats WHERE id=?", chat_id)
-        if not found:
+    def chat(chat_id: str, owner: str = Depends(visitor)):
+        if not is_mine(chat_id, owner):
             raise HTTPException(404, "That chat is not here any more.")
-        return {**found[0], "turns": store.turns(chat_id)}
+        return {**store.chat(chat_id), "turns": store.turns(chat_id)}
 
     @app.post("/api/chats/{chat_id}/ask")
-    def ask(chat_id: uuid.UUID, question: Question):
+    def ask(chat_id: uuid.UUID, question: Question, key: str = Depends(visitor_key), owner: str = Depends(visitor)):
         chat_id, text = str(chat_id), question.text.strip()
         if not text:
             raise HTTPException(422, "Type a question first.")
+        if store.chat(chat_id) and not is_mine(chat_id, owner):
+            raise HTTPException(404, "That chat is not here any more.")
         with guard:
             refuse_if_busy(chat_id)
             busy.add(chat_id)
         try:
-            turn_id = store.start_turn(chat_id, text)
+            turn_id = store.start_turn(chat_id, text, owner)
             events = queue.Queue()
-            threading.Thread(target=answer, args=(chat_id, turn_id, text, events.put), daemon=True).start()
+            threading.Thread(target=answer, args=(chat_id, turn_id, text, events.put, key), daemon=True).start()
         except Exception:
             busy.discard(chat_id)
             raise
@@ -240,12 +252,14 @@ def make_app(db_path, new_model=None, ready=True, model_name="", password=None):
         return StreamingResponse(lines(), media_type="application/x-ndjson")
 
     @app.patch("/api/chats/{chat_id}")
-    def rename(chat_id: str, new: Title):
-        store.write("UPDATE chats SET title=? WHERE id=?", new.title.strip() or "Untitled", chat_id)
+    def rename(chat_id: str, new: Title, owner: str = Depends(visitor)):
+        store.write("UPDATE chats SET title=? WHERE id=? AND owner=?", new.title.strip() or "Untitled", chat_id, owner)
         return {"ok": True}
 
     @app.delete("/api/chats/{chat_id}")
-    def delete(chat_id: str):
+    def delete(chat_id: str, owner: str = Depends(visitor)):
+        if not is_mine(chat_id, owner):
+            return {"ok": True}  # already gone, as far as this visitor can tell
         with guard:
             refuse_if_busy(chat_id)
         memory.delete_session(f"team-{chat_id}")
