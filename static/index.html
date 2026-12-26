@@ -84,6 +84,7 @@ header h1 { flex: 1; min-width: 0; margin: 0; font: 500 15px/1.4 var(--sans); co
 .words .table { overflow-x: auto; margin-bottom: 12px; } .words table { border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
 .words th, .words td { padding: 6px 16px 6px 0; border-bottom: 1px solid var(--line); text-align: left; } .words th { color: var(--white); font-weight: 600; }
 .words .katex { font-size: 1.1em; } .words .katex-display { margin: 10px 0; padding: 4px 0; text-align: left; overflow-x: auto; overflow-y: hidden; } .words .katex-display > .katex { text-align: left; }
+.words hr { margin: 20px 0; border: 0; border-top: 1px solid var(--line); }
 .failed { color: #fda4af; }
 .waiting { color: var(--quiet); display: flex; align-items: center; gap: 10px; }
 .waiting::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--gold-400); animation: beat 1.2s ease-in-out infinite; }
@@ -224,6 +225,7 @@ function isMoney(s) { return s.split("(").length !== s.split(")").length || (!s.
 const ANGLE = String.raw`{\overline{\vphantom{1}#1\kern.1em}\kern-.04em\rule[-.1em]{.04em}{.68em}}`;
 const macros = () => ({ "\\angl": ANGLE, "\\actuarialangle": ANGLE, "\\angln": "\\angl{n}" });
 function formula(tex, own) {
+  tex = tex.replace(/(\d),(?=\d{3}(?!\d))/g, "$1{,}");  // 1,000 without a gap after the comma
   const key = own + tex;
   if (!drawn.has(key)) {
     const node = el("span");
@@ -258,7 +260,7 @@ function inline(node, text) {
 function words(text, live) {
   [text, maths] = takeMaths(text, live);
   const out = el("div", { className: "words" }), lines = text.replace(/\r/g, "").split("\n");
-  const BLOCK = /^\s*(```|#{1,6}\s|[-*•]\s|\d+[.)]\s|\|.*\|\s*$)/;
+  const BLOCK = /^\s*(```|#{1,6}\s|[-*•]\s|\d+[.)]\s|\|.*\|\s*$|([-*_])(\s*\2){2,}\s*$)/;
   let i = 0;
   while (i < lines.length) {
     const line = lines[i];
@@ -268,6 +270,8 @@ function words(text, live) {
       const code = [];
       while (++i < lines.length && !/^\s*```/.test(lines[i])) code.push(lines[i]);
       i++; out.append(el("pre", {}, el("code", { textContent: code.join("\n") })));
+    } else if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) {
+      out.append(el("hr")); i++;
     } else if ((m = line.match(/^\s*#{1,6}\s+(.*)/))) {
       out.append(inline(el("h3"), m[1].replace(/\*\*/g, ""))); i++;
     } else if (/^\s*\|.*\|\s*$/.test(line)) {

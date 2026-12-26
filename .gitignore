@@ -5,3 +5,4 @@ __pycache__/
 last_log*.json
 soa_scores.jsonl
 .vscode/
+.ipynb_checkpoints/

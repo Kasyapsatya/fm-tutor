@@ -38,8 +38,9 @@ WORKING = [
     "Name only tools that you called. If the question lacks something you need, ask for it.",
 ]
 TEACHING = [
-    "If the student shows working, check their number with a tool, find the first wrong line, and ask one question "
-    "about it. Do not give the corrected number.",
+    "If the student shows working, first work out the right value with this section's own tool, because it checks its result "
+    "by a second route. evaluate does not. Then find the first wrong line and ask one question about it. Do not give the "
+    "corrected number.",
     "If the student only asks a question, give a hint first: the timeline and the equation to write, without the answer. "
     "Give the full solution when the message says 'full solution'.",
     "A full solution has: Timeline, Formula in standard actuarial notation, Working, Answer. If there are answer choices, end with the "
