@@ -67,6 +67,37 @@ def test_unsafe_or_broken_text_is_refused(bad):
     assert "error" in solve_equations([bad], ["x"], [0], [1])
 
 
+def method(*args):
+    return solve_equations(*args)["result"]["method"]
+
+
+def test_linear_and_quadratic_equations_are_solved_exactly():
+    out = solve_equations(["x + y = 10", "x*y = 21"], ["x", "y"], [0, 0], [10, 10])["result"]
+    assert out["solutions"] == [{"x": 3, "y": 7}, {"x": 7, "y": 3}] and out["method"].startswith("exact algebra")
+    for args in ((["x**2 - 6*x + 9 = 0"], ["x"], [0], [10]),
+                 (["100*(1+i)**(-5) + 200*(1+i)**(-10) = 180"], ["i"], [0], [1]),
+                 (["1000*a(2,i) = 1800"], ["i"], [0], [1]),
+                 (["X*a(10,0.06) + Y*a(20,0.06) = 10000", "Y = 2*X"], ["X", "Y"], [0, 0], [1e4, 1e4])):
+        assert method(*args).startswith("exact algebra")
+    assert solve_equations(["x**2 = 2"], ["x"], [0], [2])["result"]["exact_form"] == ["x = sqrt(2)"]
+
+
+def test_a_yield_is_searched_for_numerically():
+    out = solve_equations(["1000*a(20,i) = 12000"], ["i"], [0.001], [1])["result"]
+    assert out["method"].startswith("numerical search") and abs(out["solutions"][0]["i"] - 0.05450114) < 1e-8
+
+
+@pytest.mark.parametrize("equations, names, says", [
+    (["x**2 + 1 = 0"], ["x"], "no real solution"),
+    (["x = 20"], ["x"], "x = 20"),                                  # outside the range, and it says where
+    (["x + y = 1", "2*x + 2*y = 2"], ["x", "y"], "do not fix"),
+    (["x + y = 1", "2*x + 2*y = 3"], ["x", "y"], "contradict"),
+    (["(x**2 - 1)/(x - 1) = 2"], ["x"], "no real solution"),        # x = 1 would divide by zero
+])
+def test_says_why_there_is_no_answer(equations, names, says):
+    assert says in solve_equations(equations, names, [0] * len(names), [10] * len(names))["error"]
+
+
 def test_other_maths_tools():
     assert evaluate("1000*a(10,0.05)*1.05**(-5)")["result"]["value"] == pytest.approx(6050.181368, abs=1e-5)
     assert evaluate("1000*(1+i)^2", {"i": 0.05})["result"]["value"] == pytest.approx(1102.5)

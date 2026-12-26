@@ -1,6 +1,6 @@
 """What all five sections share: interest rates, a timeline of cash flows, and a root finder.
 
-Conventions follow the SOA's Exam FM notation note:
+Conventions:
   i effective annual rate, i^(m) nominal rate, d discount rate, d^(m) nominal discount rate,
   delta force of interest, v = 1/(1+i). Times are in years. Rates are decimals and annual.
 """
@@ -213,7 +213,7 @@ def tidy(x, places: int = 8):
 
 def answer(result: dict, formula: str, first: Optional[float] = None, second: Optional[float] = None,
            how: str = "") -> dict:
-    """What every tool returns: the result, the SOA formula, and the same number by a second route."""
+    """What every tool returns: the result, the formula, and the same number by a second route."""
     out = {"result": tidy(result), "formula": formula}
     if second is not None:
         ok = abs(first - second) <= 1e-6 * max(1.0, abs(first))

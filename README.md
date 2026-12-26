@@ -91,12 +91,14 @@ for the lead only, add `FM_LEAD_MODEL=model-name` to `.env`.
 For the four-stage demo, in `tutor.py`, change `SUBJECT`, `SUBJECT_TOOLS`, `CONVENTIONS` and `CHECK_TOOLS`. Stage 1's single tool,
 `solve_tvm`, is named in `stage_parts`. The maths tools, tutor rules and log stay as they are.
 
-For the team, write one tools file per section, then change `EXAM`, `CONVENTIONS` and `SECTIONS` in `team.py`.
+For the team, write one tools file per section, then change `SUBJECT`, `CONVENTIONS` and `SECTIONS` in `team.py`.
 
 ## Files
 
 - `tutor.py`: the agent and its log
 - `maths_tools.py`: equation solver, evaluate, calculus, scan
+- `algebra.py`: exact answers with SymPy for linear and quadratic equations. Other equations, such as most yields, are
+  solved numerically. The tool log on the page names the method.
 - `checks.py`: second routes
 - `fm_tools/`: unchanged copies of the tools in `ai-actuary/backend/tools`
 - `team.py`, `sections/`: the five section agents and their tools

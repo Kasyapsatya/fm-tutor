@@ -1,9 +1,9 @@
-"""The full tutor: one agent for each section of the Exam FM syllabus, and a lead who chooses between them.
+"""The full tutor: one agent for each section of the syllabus, and a lead who chooses between them.
 
     lead  ->  time value | annuities | loans | bonds | portfolios  ->  reply
 
 The lead passes the question on and the specialist answers the student directly, so a question costs one extra
-model request, not two. Every specialist also has the shared maths tools, because exam questions mix sections.
+model request, not two. Every specialist also has the shared maths tools, because real questions mix sections.
 """
 import os
 from dataclasses import dataclass
@@ -12,11 +12,10 @@ from maths_tools import evaluate, scan, solve_equations
 from sections import annuities, bonds, loans, portfolios, time_value
 from sections.time_value import convert_interest, equation_of_value
 
-EXAM = "SOA Exam FM (syllabus of February 2027)"
+SUBJECT = "Financial Mathematics"  # shown on the page
 
-# From the SOA's note on notation and terminology for Exam FM.
 CONVENTIONS = [
-    "Follow SOA Exam FM conventions unless the question says otherwise:",
+    "Follow these conventions unless the question says otherwise:",
     "- Rates of interest, discount, force, yield and coupon are annual. i is effective, i^(m) and d^(m) are nominal, "
     "d is effective discount, delta is force of interest, v = 1/(1+i).",
     "- Annuity-immediate pays at the end of each period, annuity-due at the start.",
@@ -43,9 +42,10 @@ TEACHING = [
     "about it. Do not give the corrected number.",
     "If the student only asks a question, give a hint first: the timeline and the equation to write, without the answer. "
     "Give the full solution when the message says 'full solution'.",
-    "A full solution has: Timeline, Formula in SOA notation, Working, Answer. If there are answer choices, end with the "
+    "A full solution has: Timeline, Formula in standard actuarial notation, Working, Answer. If there are answer choices, end with the "
     "letter. If your number matches no choice, say so and recheck the timeline.",
     "A question about a definition or an idea needs no tool. Answer it directly.",
+    "Speak of the method, not of where it comes from: do not name an exam, an actuarial body or a question bank.",
 ]
 SHARED = [equation_of_value, solve_equations, evaluate]
 
@@ -105,7 +105,7 @@ def make_specialist(section, model=None, log=None, extra_rules=()):
     return Agent(
         id=section.key, name=section.title, role=f"Answers questions about {section.handles}.",
         model=model or default_model(),
-        description=f"You are a tutor for {EXAM}, section '{section.title}'.",
+        description=f"You are a tutor for {SUBJECT}, section '{section.title}'.",
         instructions=[*WORKING, *section.rules, *CONVENTIONS, *TEACHING, *extra_rules],
         tools=section.tools, tool_hooks=[log.hook] if log else None, tool_call_limit=10, markdown=False, telemetry=False)
 
@@ -119,7 +119,7 @@ def make_team(new_model=None, new_lead_model=None, log=None, db=None, extra_rule
         id="fm-tutor", name="FM tutor", mode=TeamMode.route,
         model=lead_model() if lead_model else default_model("FM_LEAD_MODEL"),
         members=[make_specialist(s, new_model() if new_model else None, log, extra_rules) for s in SECTIONS],
-        description=f"You lead a team of tutors for {EXAM}. You choose who answers.",
+        description=f"You lead a team of tutors for {SUBJECT}. You choose who answers.",
         instructions=[
             "Send each message to exactly one member. Never answer it or calculate anything yourself.",
             "Choose by what the question asks for, not by the words it uses. The yield of a bond goes to Bonds, the "

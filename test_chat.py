@@ -189,3 +189,16 @@ def test_the_page_can_draw_formulas_without_the_internet(tmp_path, stand_in):
     assert not re.findall(r'(?:src|href)="https?:', html)
     for file in re.findall(r"url\(([^)]*)\)", css) + ["katex.min.js"]:
         assert page.get("/static/katex/" + file).status_code == 200, file
+
+
+def test_nothing_a_user_or_the_model_sees_names_the_exam_or_its_questions(tmp_path, stand_in):
+    page = client(tmp_path / "c.db", stand_in)
+    ask(page, uuid.uuid4(), "first question")
+    sent = json.dumps(stand_in.seen)  # the prompts and tool descriptions of the lead and the specialist
+    from team import SECTIONS, WORKING, CONVENTIONS, TEACHING
+    from tutor import CONVENTIONS as OLD, SUBJECT, stage_parts
+    tools, rules = stage_parts(4)
+    prompts = [*WORKING, *CONVENTIONS, *TEACHING, *OLD, SUBJECT, *rules, *(r for s in SECTIONS for r in s.rules)]
+    docs = [t.__doc__ for t in [*tools, *(t for s in SECTIONS for t in s.tools)]]
+    for text in [page.get("/").text, page.get("/api/about").text, sent, *prompts, *docs]:
+        assert not re.search(r"SOA|Society of Actuaries|Exam FM|FM-24|sample question", text)

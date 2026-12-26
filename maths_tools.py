@@ -12,6 +12,8 @@ import math
 import operator
 from typing import Dict, List, Optional
 
+import algebra
+
 
 def _a(n, i):
     return n if abs(i) < 1e-12 else (1 - (1 + i) ** (-n)) / i
@@ -112,11 +114,16 @@ def _series(node, values):
     return h / 3 * sum((1 if k in (0, steps) else 4 if k % 2 else 2) * at(start + k * h) for k in range(steps + 1))
 
 
-def _parse(text, names):
+def _tree(text, names):
     if len(text) > 500:
         raise ValueError("expression is too long")
     tree = ast.parse(text.strip().replace("^", "**"), mode="eval").body
     _check(tree, names)
+    return tree
+
+
+def _parse(text, names):
+    tree = _tree(text, names)
 
     def f(values):
         try:
@@ -165,7 +172,7 @@ def _roots_one(gap, name, lo, hi, points):
         y0, y1, y2 = ys[k - 1:k + 2]
         if None in (y0, y1, y2) or not (abs(y1) <= abs(y0) and abs(y1) <= abs(y2)):
             continue
-        if y0 * y1 <= 0 or y1 * y2 <= 0:
+        if y0 * y1 <= 0 or y1 * y2 <= 0 or y0 == y1 == y2:
             continue
         x0, x1 = xs[k - 1], xs[k + 1]
         for _ in range(200):
@@ -244,7 +251,7 @@ def solve_equations(equations: List[str], unknowns: List[str],
     unknowns: names used in the equations, e.g. ["i"] or ["X", "Y"]
     lower, upper: the sensible range for each unknown, in the same order.
         For an interest rate use decimals, e.g. lower [0.0001], upper [1].
-    Allowed: numbers, + - * / **, exp, ln, sqrt, and SOA annuity symbols, with i the
+    Allowed: numbers, + - * / **, exp, ln, sqrt, and actuarial annuity symbols, with i the
         effective rate per payment period: a(n,i), s(n,i) immediate; adue, sdue due;
         abar, sbar continuous; Ia(n,i) pays 1, 2, ..., n; Da(n,i) pays n, ..., 1;
         ga(n,i,g) pays 1, 1+g, (1+g)^2, ...;
@@ -252,8 +259,9 @@ def solve_equations(equations: List[str], unknowns: List[str],
         integral(formula, t, from, to).
 
     Every solution returned has been substituted back into every equation.
-    One unknown: the whole range is searched. Several unknowns: solutions are
-    searched for from several starting points, so check whether others exist.
+    Linear and quadratic equations are solved exactly, including a quadratic in a power
+    such as (1+i)**(-5), and all their solutions in the range are returned. Others, such as
+    most yields, are searched for numerically. The result says which method was used.
     """
     try:
         n = len(unknowns)
@@ -264,30 +272,48 @@ def solve_equations(equations: List[str], unknowns: List[str],
         if any(lo >= hi for lo, hi in zip(lower, upper)):
             return {"error": "Each lower value must be below its upper value."}
         pairs = [_equation(e, set(unknowns)) for e in equations]
+        exact = algebra.solve([[_tree(side, set(unknowns)) for side in e.split("=")] for e in equations],
+                              unknowns, FUNCTIONS)
     except (ValueError, SyntaxError) as e:
-        return {"error": f"Could not read the equation: {e}"}
+        return {"error": f"Could not solve this: {e}"}
 
-    if n == 1:
+    def fits(r):
+        gaps = [g(r) for g, _ in pairs]
+        return all(g is not None and abs(g) <= 1e-7 * scale(r) for g, (_, scale) in zip(gaps, pairs))
+
+    if exact:
+        raw = [r for r in ({u: float(v) for u, v in s.items()} for s in exact[0]) if fits(r)]
+        method = f"exact algebra (SymPy): {exact[1]}"
+        if not raw:
+            return {"error": "There is no real solution. This is certain, because the equation was solved exactly. "
+                             "Check the equation."}
+    elif n == 1:
         points = 400 if any(word + "(" in equations[0] for word in SERIES) else 4000
         raw = _roots_one(pairs[0][0], unknowns[0], lower[0], upper[0], points)
+        method = "numerical search of the whole range, because the equation is not linear or quadratic"
     else:
         raw = _roots_many([g for g, _ in pairs], unknowns, lower, upper)
+        method = "numerical search from several starting points, so check whether other solutions exist"
 
     solutions = []
     for r in raw:
         if any(not lo <= r[u] <= hi for u, lo, hi in zip(unknowns, lower, upper)):
             continue
-        gaps = [g(r) for g, _ in pairs]
-        if any(g is None or abs(g) > 1e-7 * sc(r) for g, (_, sc) in zip(gaps, pairs)):
+        if not fits(r):
             continue
         if any(all(abs(r[u] - q[u]) <= 1e-6 * max(1e-3, abs(r[u])) for u in unknowns) for q in solutions):
             continue
         solutions.append(r)
     solutions.sort(key=lambda r: [r[u] for u in unknowns])
+    if not solutions and exact:
+        return {"error": "Every solution is outside the range given: " + "; ".join(
+            ", ".join(f"{u} = {v:.8g}" for u, v in r.items()) for r in raw) + ". Check the equation and the range."}
     if not solutions:
         return {"error": "No solution found in the range given. Check the equation and the range."}
+    surds = [f"{u} = {text}" for s in (exact[0] if exact else []) for u, v in s.items()
+             if any(abs(float(v) - r[u]) <= 1e-9 * max(1, abs(r[u])) for r in solutions) and (text := algebra.surd(v))]
     return {"result": {"solutions": [{u: round(v, 8) for u, v in r.items()} for r in solutions],
-                       "how_many": len(solutions),
+                       "how_many": len(solutions), "method": method, **({"exact_form": surds} if surds else {}),
                        "check": "each solution was substituted back and satisfies every equation"}}
 
 

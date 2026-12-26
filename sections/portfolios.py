@@ -65,7 +65,7 @@ def duration_and_convexity(cash_flows: List[CashFlow], rate: float, rate_type: R
     """Present value, duration and convexity of any cash flows, including perpetuities.
 
     For a coupon bond give two entries: the coupons as a series, and the redemption.
-    On the exam "duration" means Macaulay and "convexity" means modified, unless the question says otherwise.
+    Here "duration" means Macaulay and "convexity" means modified, unless the question says otherwise.
     """
     i = annual(rate, rate_type, m)
     x = _measures(cash_flows, i)
@@ -83,7 +83,7 @@ def duration_and_convexity(cash_flows: List[CashFlow], rate: float, rate_type: R
 def approximate_price_change(present_value_now: float, rate_now: float, new_rate: float,
                              macaulay_duration: Optional[float] = None,
                              modified_duration: Optional[float] = None) -> dict:
-    """Both first-order approximations in SOA study note FM-24-17. Give either duration. Rates are annual effective."""
+    """Both first-order approximations of a price after a change in yield. Give either duration. Rates are annual effective."""
     if (macaulay_duration is None) == (modified_duration is None):
         raise Problem("Give either macaulay_duration or modified_duration, not both.")
     if macaulay_duration is None:

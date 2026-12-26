@@ -9,7 +9,7 @@ from fm_tools.tvm_tools import convert_rate, solve_tvm
 from maths_tools import calculus, evaluate, scan, solve_equations
 
 # ── What changes for another syllabus ────────────────────────────────────────
-SUBJECT = "Financial Mathematics, at the level of SOA Exam FM"
+SUBJECT = "Financial Mathematics"
 SUBJECT_TOOLS = [solve_annuity, solve_loan, outstanding_balance, amortize_loan, convert_rate]
 CONVENTIONS = [
     "Payments are at the end of each period unless the question says otherwise.",
