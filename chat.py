@@ -7,9 +7,11 @@ Chats are kept in one SQLite file, by default .fm-tutor/chats.db in your home fo
 Set FM_CHATS_DB to keep it somewhere else.
 """
 import argparse
+import base64
 import json
 import os
 import queue
+import secrets
 import sqlite3
 import threading
 import time
@@ -18,9 +20,9 @@ import webbrowser
 from contextlib import closing
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -29,6 +31,7 @@ from team import SECTIONS, SUBJECT, make_team
 from tutor import Log
 
 HERE = Path(__file__).parent
+LOGIN = "demo"  # the user name that goes with the shared password
 CHAT_RULES = [  # the page draws LaTeX
     "Write every formula, symbol and calculation in LaTeX: $...$ inside a sentence, and $$...$$ on its own line for each "
     "main step. Never put a formula in backticks.",
@@ -136,7 +139,7 @@ class Title(BaseModel):
     title: str = Field(min_length=1, max_length=120)
 
 
-def make_app(db_path, new_model=None, ready=True, model_name=""):
+def make_app(db_path, new_model=None, ready=True, model_name="", password=None):
     from agno.db.base import SessionType
     from agno.db.sqlite import SqliteDb
     Path(db_path).parent.mkdir(parents=True, exist_ok=True)
@@ -144,8 +147,18 @@ def make_app(db_path, new_model=None, ready=True, model_name=""):
     busy, guard = set(), threading.Lock()
 
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-    # Only this computer may talk to the page, under its own local name.
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+    if password is None:
+        # Only this computer may talk to the page, under its own local name.
+        app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+    else:
+        expected = b"Basic " + base64.b64encode(f"{LOGIN}:{password}".encode())
+
+        @app.middleware("http")
+        async def ask_for_password(request: Request, call_next):
+            if secrets.compare_digest(request.headers.get("authorization", "").encode(), expected):
+                return await call_next(request)
+            return Response("Sign in to use the tutor.", 401,
+                            {"WWW-Authenticate": 'Basic realm="FM tutor", charset="UTF-8"'})
     app.mount("/static", StaticFiles(directory=HERE / "static"))
 
     def answer(chat_id, turn_id, text, send):

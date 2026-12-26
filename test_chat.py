@@ -3,6 +3,8 @@ import json
 import os
 import re
 import sqlite3
+import subprocess
+import sys
 import threading
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -164,6 +166,26 @@ def test_only_this_computer(tmp_path, stand_in):
     page = client(tmp_path / "c.db", stand_in)
     assert page.get("/api/chats", headers={"Host": "elsewhere.example"}).status_code == 400
     assert page.get("/").status_code == 200
+
+
+def test_shared_password_guards_every_page_on_any_host(tmp_path, stand_in):
+    page = TestClient(make_app(tmp_path / "c.db", stand_in.model, password="pä:ss"), base_url="https://demo.example")
+    chat = f"/api/chats/{uuid.uuid4()}"
+    for method, path in [("GET", "/"), ("GET", "/static/index.html"), ("GET", "/api/about"), ("GET", "/api/chats"),
+                         ("POST", f"{chat}/ask"), ("PATCH", chat), ("DELETE", chat)]:
+        for auth in (None, ("demo", "wrong"), ("demo", ""), ("other", "pä:ss")):
+            r = page.request(method, path, auth=auth)
+            assert r.status_code == 401 and r.headers["www-authenticate"].startswith("Basic")
+    page.auth = ("demo", "pä:ss")
+    assert page.get("/").status_code == page.get("/static/index.html").status_code == 200
+    assert ask(page, uuid.uuid4(), "a question")[-1]["turn"]["state"] == "done"
+
+
+def test_vercel_app_will_not_start_without_a_password():
+    for env in ({}, {"FM_PASSWORD": ""}):
+        env = {k: v for k, v in os.environ.items() if k != "FM_PASSWORD"} | env
+        r = subprocess.run([sys.executable, "-c", "import app"], env=env, capture_output=True, text=True)
+        assert r.returncode and "Set FM_PASSWORD" in r.stderr
 
 
 def test_chat_from_before_the_team_still_opens_and_is_remembered(tmp_path, stand_in):
